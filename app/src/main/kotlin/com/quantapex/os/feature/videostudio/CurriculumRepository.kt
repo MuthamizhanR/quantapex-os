@@ -20,8 +20,11 @@ object UrlSanitizer {
             .trimEnd(']', ')', ',', ';')
     }
 
+    private val ytUrlRegex = Regex("""(?:v=|youtu\.be/|embed/)([A-Za-z0-9_-]{11})""")
+
     fun cleanYouTubeId(raw: String): String {
         val cleaned = cleanUrl(raw)
+        ytUrlRegex.find(cleaned)?.groupValues?.getOrNull(1)?.let { return it }
         return cleaned.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(11)
     }
 }
