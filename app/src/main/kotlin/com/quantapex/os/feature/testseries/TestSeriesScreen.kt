@@ -158,7 +158,6 @@ fun TestSeriesScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.spatialBackgroundBrush())
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Row(
@@ -396,7 +395,6 @@ private fun ActiveExamWorkspace(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.spatialBackgroundBrush())
             .padding(14.dp)
     ) {
         // Exam Top Bar (Zero countdown clock — pure deep-thinking institutional mode)

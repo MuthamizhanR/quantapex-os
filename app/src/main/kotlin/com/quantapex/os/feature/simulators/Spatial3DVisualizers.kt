@@ -644,11 +644,11 @@ private fun SpatialKpiTile(
     val palette = LocalStudioColors.current
     Surface(
         modifier = modifier,
-        color = palette.surface,
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f))
+        color = palette.surfaceElevated.copy(alpha = if (palette.isDark) 0.65f else 0.84f),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.42f))
     ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)) {
             Text(label, maxLines = 1, style = ApexTabularMono.copy(fontSize = 9.5.sp, color = palette.textMuted))
             Spacer(modifier = Modifier.height(2.dp))
             Text(value, maxLines = 1, style = ApexTabularMono.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = accent))

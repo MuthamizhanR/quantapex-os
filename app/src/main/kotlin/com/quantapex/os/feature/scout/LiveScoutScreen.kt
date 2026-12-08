@@ -94,8 +94,7 @@ fun LiveScoutScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.spatialBackgroundBrush())
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

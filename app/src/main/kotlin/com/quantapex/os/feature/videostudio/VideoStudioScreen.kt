@@ -146,8 +146,7 @@ fun VideoStudioScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.spatialBackgroundBrush())
-            .padding(horizontal = if (isExpandedTablet) 14.dp else 10.dp, vertical = 8.dp)
+            .padding(horizontal = if (isExpandedTablet) 14.dp else 10.dp, vertical = 6.dp)
     ) {
         if (isExpandedTablet) {
             Row(
@@ -165,13 +164,11 @@ fun VideoStudioScreen(
                 )
                 ApexBadge(text = "${catalog.size} OPEN", accent = palette.bidEmerald)
 
-                OutlinedTextField(
+                com.quantapex.os.core.designsystem.GlassSearchBar(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    modifier = Modifier.width(240.dp),
-                    singleLine = true,
-                    placeholder = { Text("Search MIT, Karpathy, LOB...", fontSize = 11.5.sp) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = palette.textMuted) }
+                    placeholder = "Search MIT, Karpathy, LOB...",
+                    modifier = Modifier.width(235.dp)
                 )
 
                 LazyRow(
@@ -179,95 +176,70 @@ fun VideoStudioScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     item {
-                        FilterChip(
+                        com.quantapex.os.core.designsystem.GlassChip(
+                            label = "ALL (${catalog.size})",
                             selected = selectedTrack == null,
                             onClick = { selectedTrack = null },
-                            label = { Text("ALL (${catalog.size})", fontSize = 11.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = palette.signalCyan.copy(alpha = 0.2f),
-                                selectedLabelColor = palette.signalCyan
-                            )
+                            accent = palette.signalCyan
                         )
                     }
                     items(QuantTrack.entries) { track ->
                         val count = catalog.count { it.track == track }
                         val accent = palette.trackAccent(track)
-                        FilterChip(
+                        com.quantapex.os.core.designsystem.GlassChip(
+                            label = "${track.shortTag} ($count)",
                             selected = selectedTrack == track,
                             onClick = { selectedTrack = if (selectedTrack == track) null else track },
-                            label = { Text("${track.shortTag} ($count)", fontSize = 11.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = accent.copy(alpha = 0.22f),
-                                selectedLabelColor = accent
-                            )
+                            accent = accent
                         )
                     }
                 }
 
-                OutlinedButton(
+                com.quantapex.os.core.designsystem.GlassPillButton(
+                    text = if (showVaultGrid) "Player + Lab" else "Vault (${catalog.size})",
                     onClick = { showVaultGrid = !showVaultGrid },
-                    border = BorderStroke(1.dp, palette.signalCyan.copy(alpha = 0.6f)),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = if (showVaultGrid) "Player + Lab" else "Vault (${catalog.size})",
-                        style = ApexTabularMono.copy(color = palette.signalCyan, fontSize = 11.5.sp)
-                    )
-                }
+                    accent = palette.signalCyan
+                )
             }
         } else {
-            // Mobile portrait: 2 spacious rows, zero horizontal cramping
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(
+                    com.quantapex.os.core.designsystem.GlassSearchBar(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        placeholder = { Text("Search ${catalog.size} lectures...", fontSize = 12.sp) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = palette.textMuted) }
+                        placeholder = "Search ${catalog.size} lectures...",
+                        modifier = Modifier.weight(1f)
                     )
-                    OutlinedButton(
+                    com.quantapex.os.core.designsystem.GlassPillButton(
+                        text = if (showVaultGrid) "Player" else "Vault",
                         onClick = { showVaultGrid = !showVaultGrid },
-                        border = BorderStroke(1.dp, palette.signalCyan.copy(alpha = 0.6f)),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                    ) {
-                        Text(
-                            text = if (showVaultGrid) "Player" else "Vault",
-                            style = ApexTabularMono.copy(color = palette.signalCyan, fontSize = 11.5.sp)
-                        )
-                    }
+                        accent = palette.signalCyan
+                    )
                 }
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     item {
-                        FilterChip(
+                        com.quantapex.os.core.designsystem.GlassChip(
+                            label = "ALL (${catalog.size})",
                             selected = selectedTrack == null,
                             onClick = { selectedTrack = null },
-                            label = { Text("ALL (${catalog.size})", fontSize = 11.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = palette.signalCyan.copy(alpha = 0.2f),
-                                selectedLabelColor = palette.signalCyan
-                            )
+                            accent = palette.signalCyan
                         )
                     }
                     items(QuantTrack.entries) { track ->
                         val count = catalog.count { it.track == track }
                         val accent = palette.trackAccent(track)
-                        FilterChip(
+                        com.quantapex.os.core.designsystem.GlassChip(
+                            label = "${track.shortTag} ($count)",
                             selected = selectedTrack == track,
                             onClick = { selectedTrack = if (selectedTrack == track) null else track },
-                            label = { Text("${track.shortTag} ($count)", fontSize = 11.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = accent.copy(alpha = 0.22f),
-                                selectedLabelColor = accent
-                            )
+                            accent = accent
                         )
                     }
                 }

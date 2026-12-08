@@ -98,11 +98,10 @@ fun SimulatorsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.spatialBackgroundBrush())
-            .padding(horizontal = if (isExpandedTablet) 14.dp else 10.dp, vertical = 8.dp),
+            .padding(horizontal = if (isExpandedTablet) 14.dp else 10.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Sleek single-line institutional header
+        // Frosted VisionOS Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -113,7 +112,7 @@ fun SimulatorsScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "3D & QUANT SIMS",
+                    text = "3D SUPER-SIMS",
                     style = ApexTabularMono.copy(
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
@@ -123,7 +122,10 @@ fun SimulatorsScreen(
                 ApexBadge(text = "8 ENGINES", accent = palette.signalCyan)
             }
 
-            OutlinedButton(
+            com.quantapex.os.core.designsystem.GlassPillButton(
+                text = "Python Kernel",
+                icon = com.quantapex.os.core.designsystem.ApexVectors.PythonKernel,
+                accent = palette.signalCyan,
                 onClick = {
                     val labKey = when (selectedKind) {
                         SimulatorKind.SIM_LOB -> "lob_matching"
@@ -133,18 +135,11 @@ fun SimulatorsScreen(
                         else -> "lob_matching"
                     }
                     onOpenInPythonPlayground(labKey)
-                },
-                border = BorderStroke(1.dp, palette.signalCyan.copy(alpha = 0.55f)),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    "Python Kernel →",
-                    style = ApexTabularMono.copy(fontSize = 11.sp, color = palette.signalCyan)
-                )
-            }
+                }
+            )
         }
 
-        // Mobile + Tablet Horizontal Scrollable Pill Bar for all 8 Simulators (zero cramping!)
+        // Frosted Glass Capsule Selector for all 8 Simulators
         androidx.compose.foundation.lazy.LazyRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -162,22 +157,20 @@ fun SimulatorsScreen(
                     SimulatorKind.SIM_KELLY -> palette.amber
                     SimulatorKind.SIM_BAYES_MARKOV -> palette.amber
                 }
-                Surface(
-                    onClick = { selectedKind = kind },
-                    color = if (active) pillAccent.copy(alpha = 0.18f) else palette.surface,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, if (active) pillAccent else palette.border)
-                ) {
-                    Text(
-                        text = kind.title,
-                        style = ApexTabularMono.copy(
-                            fontSize = 11.5.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) pillAccent else palette.textSecondary
-                        ),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                    )
+                val pillIcon = when (kind) {
+                    SimulatorKind.SIM_VOL_SURFACE -> com.quantapex.os.core.designsystem.ApexVectors.VolSurface3D
+                    SimulatorKind.SIM_LOB -> com.quantapex.os.core.designsystem.ApexVectors.OrderBook
+                    SimulatorKind.SIM_MICROGRAD -> com.quantapex.os.core.designsystem.ApexVectors.NeuralDag
+                    SimulatorKind.SIM_EIGEN_3D -> com.quantapex.os.core.designsystem.ApexVectors.EigenCube
+                    else -> null
                 }
+                com.quantapex.os.core.designsystem.GlassChip(
+                    label = kind.title,
+                    selected = active,
+                    onClick = { selectedKind = kind },
+                    accent = pillAccent,
+                    icon = pillIcon
+                )
             }
         }
 

@@ -4,8 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,29 +23,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Casino
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Draw
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Functions
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.OndemandVideo
-import androidx.compose.material.icons.filled.Quiz
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -65,6 +49,10 @@ import androidx.compose.ui.unit.sp
 import com.quantapex.os.core.database.QuantApexDatabase
 import com.quantapex.os.core.designsystem.ApexBadge
 import com.quantapex.os.core.designsystem.ApexTabularMono
+import com.quantapex.os.core.designsystem.ApexVectors
+import com.quantapex.os.core.designsystem.FrostedAuroraBackdrop
+import com.quantapex.os.core.designsystem.FrostedGlassCard
+import com.quantapex.os.core.designsystem.GlassIconOrb
 import com.quantapex.os.core.designsystem.LocalStudioColors
 import com.quantapex.os.core.designsystem.QuantApexTheme
 import com.quantapex.os.core.memory.HeavySubsystem
@@ -89,15 +77,15 @@ enum class ApexDestination(
     val fullTitle: String,
     val icon: ImageVector
 ) {
-    SIMULATORS("3D Sims", "3D & Quant Simulators", Icons.Default.Analytics),
-    VIDEO_STUDIO("Studio", "Open-Access Video Studio", Icons.Default.OndemandVideo),
-    MATH_LAB("Math Lab", "Visual Math Problem Lab", Icons.Default.Functions),
-    PYTHON_LAB("Python", "Bare-Metal Python 3.12", Icons.Default.Code),
-    CODE_XRAY("X-Ray", "Quant Code X-Ray & Tear-Sheet", Icons.Default.BugReport),
-    TEST_SERIES("Tests", "Offline Quant Test Packs", Icons.Default.Quiz),
-    JS_ARENA("Arena", "Jane Street EV & MM Arena", Icons.Default.Casino),
-    LIVE_SCOUT("Scout", "Live arXiv & GitHub Scout", Icons.Default.Explore),
-    SPEN_PAD("S-Pen", "Wacom S-Pen Proof Pad", Icons.Default.Draw)
+    SIMULATORS("3D Sims", "3D Super-Simulations", ApexVectors.VolSurface3D),
+    VIDEO_STUDIO("Studio", "Open-Access Studio", ApexVectors.VideoPrism),
+    MATH_LAB("Math", "Visual Math Lab", ApexVectors.MathSigma),
+    PYTHON_LAB("Python", "CPython 3.12 Kernel", ApexVectors.PythonKernel),
+    CODE_XRAY("X-Ray", "Quant Code X-Ray", ApexVectors.XRayLens),
+    TEST_SERIES("Tests", "Offline Test Packs", ApexVectors.TestPack),
+    JS_ARENA("Arena", "Jane Street Arena", ApexVectors.ArenaDiamond),
+    LIVE_SCOUT("Scout", "Live Paper Scout", ApexVectors.RadarScout),
+    SPEN_PAD("S-Pen", "S-Pen Derivation Pad", ApexVectors.StylusPen)
 }
 
 class MainActivity : ComponentActivity() {
@@ -107,7 +95,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             var isSpatialDark by rememberSaveable { mutableStateOf(true) }
             QuantApexTheme(darkTheme = isSpatialDark) {
-                QuantApexRootShell(
+                QuantApexFrostedShell(
                     isSpatialDark = isSpatialDark,
                     onToggleTheme = { isSpatialDark = !isSpatialDark }
                 )
@@ -117,7 +105,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun QuantApexRootShell(
+fun QuantApexFrostedShell(
     isSpatialDark: Boolean,
     onToggleTheme: () -> Unit
 ) {
@@ -125,7 +113,6 @@ fun QuantApexRootShell(
     val appContext = context.applicationContext
     val palette = LocalStudioColors.current
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    // Adaptive layout: >=720dp tablet landscape uses left spatial rail; <720dp mobile uses clean 5-tab bar + More sheet
     val isExpandedTablet = screenWidthDp >= 720
 
     val database = remember { QuantApexDatabase.getInstance(appContext) }
@@ -138,13 +125,11 @@ fun QuantApexRootShell(
     var targetSimulator by rememberSaveable { mutableStateOf(SimulatorKind.SIM_VOL_SURFACE) }
     var showMobileMoreSheet by rememberSaveable { mutableStateOf(false) }
 
-    // Cross-module Learn <-> Build payload handoffs
     var injectedPythonTitle by rememberSaveable { mutableStateOf<String?>(null) }
     var injectedPythonCode by rememberSaveable { mutableStateOf<String?>(null) }
     var requestedPresetLabKey by rememberSaveable { mutableStateOf<String?>(null) }
     var injectedXRayCode by rememberSaveable { mutableStateOf<String?>(null) }
 
-    // Floating S-Pen Derivation Modal state
     var modalSPenContextId by rememberSaveable { mutableStateOf<String?>(null) }
     var modalSPenTitle by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -183,7 +168,6 @@ fun QuantApexRootShell(
                     modalSPenTitle = lecTitle
                 }
             )
-
             ApexDestination.SIMULATORS -> SimulatorsScreen(
                 isExpandedTablet = isExpandedTablet,
                 initialSimulator = targetSimulator,
@@ -192,17 +176,12 @@ fun QuantApexRootShell(
                     navigateCleanly(ApexDestination.PYTHON_LAB)
                 }
             )
-
-            ApexDestination.MATH_LAB -> VisualMathLabScreen(
-                isExpandedTablet = isExpandedTablet
-            )
-
+            ApexDestination.MATH_LAB -> VisualMathLabScreen(isExpandedTablet = isExpandedTablet)
             ApexDestination.CODE_XRAY -> QuantXRayScreen(
                 isExpandedTablet = isExpandedTablet,
                 injectedCodeToAudit = injectedXRayCode,
                 onConsumedInjectedCode = { injectedXRayCode = null }
             )
-
             ApexDestination.PYTHON_LAB -> PythonPlaygroundScreen(
                 isExpandedTablet = isExpandedTablet,
                 injectedLabTitle = injectedPythonTitle,
@@ -218,7 +197,6 @@ fun QuantApexRootShell(
                     navigateCleanly(ApexDestination.CODE_XRAY)
                 }
             )
-
             ApexDestination.TEST_SERIES -> TestSeriesScreen(
                 isExpandedTablet = isExpandedTablet,
                 repository = testModuleRepo,
@@ -228,17 +206,12 @@ fun QuantApexRootShell(
                     modalSPenTitle = title
                 }
             )
-
-            ApexDestination.JS_ARENA -> JaneStreetArenaScreen(
-                isExpandedTablet = isExpandedTablet
-            )
-
+            ApexDestination.JS_ARENA -> JaneStreetArenaScreen(isExpandedTablet = isExpandedTablet)
             ApexDestination.LIVE_SCOUT -> LiveScoutScreen(
                 isExpandedTablet = isExpandedTablet,
                 repository = liveScoutRepo,
                 dao = dao
             )
-
             ApexDestination.SPEN_PAD -> SPenDerivationPadScreen(
                 noteId = "global_quant_proof_pad",
                 noteTitle = "Master Math & Architecture Derivation Pad",
@@ -247,36 +220,56 @@ fun QuantApexRootShell(
         }
     }
 
-    Box(
+    FrostedAuroraBackdrop(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.spatialBackgroundBrush())
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
+        val dockRim = Brush.linearGradient(
+            listOf(
+                palette.inkWhite.copy(alpha = if (palette.isDark) 0.34f else 0.90f),
+                palette.signalCyan.copy(alpha = 0.35f),
+                palette.violet.copy(alpha = 0.30f)
+            )
+        )
+        val dockFill = Brush.verticalGradient(
+            listOf(
+                palette.surfaceElevated.copy(alpha = if (palette.isDark) 0.78f else 0.88f),
+                palette.surface.copy(alpha = if (palette.isDark) 0.68f else 0.82f)
+            )
+        )
+
         if (isExpandedTablet) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                // Sleek 74dp Stitch Spatial Left Rail
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // VisionOS Detached Floating Frosted-Glass Vertical Rail
                 Column(
                     modifier = Modifier
                         .width(74.dp)
                         .fillMaxHeight()
-                        .background(palette.surface)
-                        .padding(vertical = 10.dp),
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(dockFill)
+                        .border(1.dp, dockRim, RoundedCornerShape(24.dp))
+                        .padding(vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Surface(
-                        color = palette.signalCyan.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, palette.signalCyan.copy(alpha = 0.45f))
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(listOf(palette.signalCyan.copy(alpha = 0.28f), palette.violet.copy(alpha = 0.25f)))
+                            )
+                            .border(1.dp, palette.inkWhite.copy(alpha = 0.35f), CircleShape),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Q·AX",
-                            style = ApexTabularMono.copy(
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.signalCyan
-                            ),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                            "QA",
+                            style = ApexTabularMono.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.signalCyan)
                         )
                     }
                     Spacer(modifier = Modifier.height(10.dp))
@@ -286,69 +279,64 @@ fun QuantApexRootShell(
                             .weight(1f)
                             .verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         ApexDestination.entries.forEach { dest ->
                             val selected = activeRoute == dest
-                            Row(
+                            Column(
                                 modifier = Modifier
-                                    .width(66.dp)
-                                    .height(50.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (selected) palette.signalCyan.copy(alpha = 0.16f) else Color.Transparent)
-                                    .clickable { navigateCleanly(dest) },
-                                verticalAlignment = Alignment.CenterVertically
+                                    .width(58.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(
+                                        if (selected) Brush.linearGradient(
+                                            listOf(palette.signalCyan.copy(alpha = 0.28f), palette.violet.copy(alpha = 0.16f))
+                                        ) else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+                                    )
+                                    .border(
+                                        width = if (selected) 1.dp else 0.dp,
+                                        color = if (selected) palette.signalCyan.copy(alpha = 0.65f) else Color.Transparent,
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
+                                    .clickable { navigateCleanly(dest) }
+                                    .padding(vertical = 7.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(3.dp)
-                                        .height(if (selected) 26.dp else 0.dp)
-                                        .background(palette.signalCyan, RoundedCornerShape(2.dp))
+                                Icon(
+                                    imageVector = dest.icon,
+                                    contentDescription = dest.shortLabel,
+                                    tint = if (selected) palette.signalCyan else palette.textMuted,
+                                    modifier = Modifier.size(20.dp)
                                 )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(
-                                        imageVector = dest.icon,
-                                        contentDescription = dest.shortLabel,
-                                        tint = if (selected) palette.signalCyan else palette.textMuted,
-                                        modifier = Modifier.size(20.dp)
+                                Text(
+                                    text = dest.shortLabel,
+                                    maxLines = 1,
+                                    style = ApexTabularMono.copy(
+                                        fontSize = 9.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) palette.signalCyan else palette.textMuted
                                     )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = dest.shortLabel,
-                                        style = ApexTabularMono.copy(
-                                            fontSize = 9.sp,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (selected) palette.signalCyan else palette.textMuted
-                                        ),
-                                        maxLines = 1
-                                    )
-                                }
+                                )
                             }
                         }
                     }
 
-                    HorizontalDivider(color = palette.border, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-                    IconButton(onClick = onToggleTheme) {
-                        Icon(
-                            imageVector = if (isSpatialDark) Icons.Default.LightMode else Icons.Default.DarkMode,
-                            contentDescription = "Toggle Spatial Dark / Editorial Light Theme",
-                            tint = palette.amber
-                        )
-                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    GlassIconOrb(
+                        icon = if (isSpatialDark) ApexVectors.ThemeSun else ApexVectors.ThemeMoon,
+                        contentDescription = "Toggle Frosted Aurora / Glacial Light",
+                        onClick = onToggleTheme,
+                        accent = palette.amber,
+                        size = 40.dp
+                    )
                 }
-
-                VerticalDivider(thickness = 1.dp, color = palette.border)
 
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     RenderActiveDestination()
                 }
             }
         } else {
-            // STITCH MOBILE-FIRST LAYOUT (<720dp): Clean Top Brand Bar + 5-Item Spacious Bottom Nav + More Sheet
+            // VISIONOS MOBILE-FIRST LAYOUT: Floating Top Frosted Capsule + Content + Detached Floating Pill Bottom Dock
             val primaryMobileTabs = listOf(
                 ApexDestination.SIMULATORS,
                 ApexDestination.VIDEO_STUDIO,
@@ -364,138 +352,131 @@ fun QuantApexRootShell(
             )
             val isMoreActive = activeRoute in secondaryDestinations
 
-            Scaffold(
-                containerColor = Color.Transparent,
-                topBar = {
-                    Surface(
-                        color = palette.surface.copy(alpha = 0.96f),
-                        shadowElevation = 2.dp
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Floating Frosted Top Brand Capsule
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(dockFill)
+                        .border(1.dp, dockRim, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    ApexBadge(text = "Q·APEX", accent = palette.signalCyan)
-                                    Text(
-                                        text = activeRoute.fullTitle,
-                                        style = ApexTabularMono.copy(
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = palette.textPrimary
-                                        ),
-                                        maxLines = 1
-                                    )
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(
-                                        onClick = {
-                                            modalSPenContextId = "quick_${activeRoute.name.lowercase()}"
-                                            modalSPenTitle = "${activeRoute.shortLabel} Proof Scratchpad"
-                                        },
-                                        modifier = Modifier.size(36.dp)
-                                    ) {
-                                        Icon(Icons.Default.Draw, contentDescription = "S-Pen Pad", tint = palette.violet, modifier = Modifier.size(19.dp))
-                                    }
-                                    IconButton(
-                                        onClick = onToggleTheme,
-                                        modifier = Modifier.size(36.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isSpatialDark) Icons.Default.LightMode else Icons.Default.DarkMode,
-                                            contentDescription = "Toggle Theme",
-                                            tint = palette.amber,
-                                            modifier = Modifier.size(19.dp)
-                                        )
-                                    }
-                                }
-                            }
-                            HorizontalDivider(color = palette.border)
-                        }
+                        ApexBadge(text = "Q·GLASS", accent = palette.signalCyan)
+                        Text(
+                            text = activeRoute.fullTitle,
+                            maxLines = 1,
+                            style = ApexTabularMono.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+                        )
                     }
-                },
-                bottomBar = {
-                    Surface(
-                        color = palette.surface.copy(alpha = 0.98f),
-                        border = BorderStroke(1.dp, palette.border)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        GlassIconOrb(
+                            icon = ApexVectors.StylusPen,
+                            contentDescription = "S-Pen Pad",
+                            onClick = {
+                                modalSPenContextId = "quick_${activeRoute.name.lowercase()}"
+                                modalSPenTitle = "${activeRoute.shortLabel} Proof Pad"
+                            },
+                            accent = palette.violet,
+                            size = 34.dp
+                        )
+                        GlassIconOrb(
+                            icon = if (isSpatialDark) ApexVectors.ThemeSun else ApexVectors.ThemeMoon,
+                            contentDescription = "Toggle Theme",
+                            onClick = onToggleTheme,
+                            accent = palette.amber,
+                            size = 34.dp
+                        )
+                    }
+                }
+
+                // Active Content Viewport
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    RenderActiveDestination()
+                }
+
+                // Detached Floating Frosted-Glass 28dp Pill Bottom Dock
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(dockFill)
+                            .border(1.dp, dockRim, RoundedCornerShape(28.dp))
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 6.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            primaryMobileTabs.forEach { dest ->
-                                val selected = activeRoute == dest
-                                MobileNavTabItem(
-                                    label = dest.shortLabel,
-                                    icon = dest.icon,
-                                    selected = selected,
-                                    onClick = { navigateCleanly(dest) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            MobileNavTabItem(
-                                label = "More",
-                                icon = Icons.Default.GridView,
-                                selected = isMoreActive || showMobileMoreSheet,
-                                onClick = { showMobileMoreSheet = true },
+                        primaryMobileTabs.forEach { dest ->
+                            val selected = activeRoute == dest
+                            FrostedDockTab(
+                                label = dest.shortLabel,
+                                icon = dest.icon,
+                                selected = selected,
+                                onClick = { navigateCleanly(dest) },
                                 modifier = Modifier.weight(1f)
                             )
                         }
+                        FrostedDockTab(
+                            label = "More",
+                            icon = ApexVectors.DockGrid,
+                            selected = isMoreActive || showMobileMoreSheet,
+                            onClick = { showMobileMoreSheet = true },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-                }
-            ) { innerPadding ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                ) {
-                    RenderActiveDestination()
                 }
             }
 
             if (showMobileMoreSheet) {
                 ModalBottomSheet(
                     onDismissRequest = { showMobileMoreSheet = false },
-                    containerColor = palette.surface,
+                    containerColor = palette.surface.copy(alpha = 0.96f),
                     contentColor = palette.textPrimary
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            "QUANTAPEX MODULES",
+                            "QUANTAPEX FROSTED MODULES",
                             style = ApexTabularMono.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.signalCyan)
                         )
                         secondaryDestinations.chunked(2).forEach { pair ->
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 pair.forEach { dest ->
                                     val selected = activeRoute == dest
-                                    Surface(
-                                        onClick = { navigateCleanly(dest) },
-                                        color = if (selected) palette.signalCyan.copy(alpha = 0.16f) else palette.surfaceElevated,
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, if (selected) palette.signalCyan else palette.border),
-                                        modifier = Modifier.weight(1f)
+                                    FrostedGlassCard(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable { navigateCleanly(dest) },
+                                        cornerRadius = 16.dp,
+                                        accent = if (selected) palette.signalCyan else palette.violet,
+                                        contentPadding = 14.dp
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            Icon(dest.icon, contentDescription = dest.shortLabel, tint = if (selected) palette.signalCyan else palette.violet)
+                                            Icon(
+                                                imageVector = dest.icon,
+                                                contentDescription = dest.shortLabel,
+                                                tint = if (selected) palette.signalCyan else palette.violet,
+                                                modifier = Modifier.size(20.dp)
+                                            )
                                             Text(
                                                 dest.shortLabel,
                                                 style = ApexTabularMono.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary)
@@ -506,7 +487,7 @@ fun QuantApexRootShell(
                                 if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                             }
                         }
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(18.dp))
                     }
                 }
             }
@@ -528,7 +509,7 @@ fun QuantApexRootShell(
 }
 
 @Composable
-private fun MobileNavTabItem(
+private fun FrostedDockTab(
     label: String,
     icon: ImageVector,
     selected: Boolean,
@@ -536,12 +517,22 @@ private fun MobileNavTabItem(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalStudioColors.current
+    val shape = RoundedCornerShape(22.dp)
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) palette.signalCyan.copy(alpha = 0.14f) else Color.Transparent)
+            .clip(shape)
+            .background(
+                if (selected) Brush.linearGradient(
+                    listOf(palette.signalCyan.copy(alpha = 0.26f), palette.violet.copy(alpha = 0.16f))
+                ) else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+            )
+            .border(
+                width = if (selected) 1.dp else 0.dp,
+                color = if (selected) palette.signalCyan.copy(alpha = 0.65f) else Color.Transparent,
+                shape = shape
+            )
             .clickable(onClick = onClick)
-            .padding(vertical = 6.dp),
+            .padding(vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -549,14 +540,14 @@ private fun MobileNavTabItem(
             imageVector = icon,
             contentDescription = label,
             tint = if (selected) palette.signalCyan else palette.textMuted,
-            modifier = Modifier.size(21.dp)
+            modifier = Modifier.size(20.dp)
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = label,
             maxLines = 1,
             style = ApexTabularMono.copy(
-                fontSize = 10.sp,
+                fontSize = 9.5.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = if (selected) palette.signalCyan else palette.textMuted
             )

@@ -116,8 +116,7 @@ fun JaneStreetArenaScreen(isExpandedTablet: Boolean) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.spatialBackgroundBrush())
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
         Text(
             text = "JANE STREET EV & MARKET-MAKING ARENA",

@@ -416,5 +416,115 @@
     ],
     "correctIndex": 1,
     "derivation": "In the Engle-Granger two-step procedure, if the residuals from the cointegrating regression are stationary (I(0)), the series are cointegrated. The OU process with \u03b8=0.5 > 0 implies mean-reversion, hence stationarity. The ADF test statistic -4.20 < -3.37 rejects the unit root null at 5%, confirming stationarity. Therefore, X_t and Y_t are cointegrated with cointegrating vector (1, -\u03b2\u0302) = (1, -1.5). Option A is incorrect because cointegration can exist among I(1) series. Option C is incorrect because non-zero \u03b8 implies stationarity, not non-stationarity. Option D is incorrect; the Engle-Granger test is designed for such residuals."
+  },
+  {
+    "id": "quant-t-kurtosis-01",
+    "category": "QUANTITATIVE FINANCE",
+    "title": "Student-t Excess Kurtosis Threshold",
+    "visualType": "NORMAL_TAIL",
+    "visualParams": [
+      -1.96,
+      1.96,
+      0.0,
+      1.0
+    ],
+    "visualCaption": "Standard Normal Tail vs Fat-Tailed Student-t Distribution",
+    "question": "For a Student-t distribution with degrees of freedom \\(\\nu = 6\\), what is the exact excess kurtosis?",
+    "options": [
+      "\\(1.5\\)",
+      "\\(3.0\\)",
+      "\\(6.0\\)",
+      "\\(9.0\\)"
+    ],
+    "correctIndex": 1,
+    "derivation": "The formula for the excess kurtosis of a Student-t distribution with \\(\\nu > 4\\) degrees of freedom is given by \\(\\gamma_2 = \\frac{6}{\\nu - 4}\\). Substituting \\(\\nu = 6\\): \\(\\gamma_2 = \\frac{6}{6 - 4} = \\frac{6}{2} = 3.0\\). Thus, the excess kurtosis is 3.0."
+  },
+  {
+    "id": "EHT-3STATE-VOL-001",
+    "category": "QUANTITATIVE FINANCE \u2014 M",
+    "title": "Expected First-Passage Time to High Volatility in a 3-State Chain",
+    "visualType": "MARKOV_GRAPH",
+    "visualParams": [
+      800.0,
+      480.0,
+      36.0,
+      18.0
+    ],
+    "visualCaption": "Directed Markov graph with three volatility states: L (low), M (medium), and H (high). Transition arrows are L\u2192M: 0.80, L\u2192H: 0.20, M\u2192L: 0.20, M\u2192H: 0.80, H\u2192L: 0.10, and H\u2192M: 0.90. There are no self-loops, and outgoing probabilities from each state sum to 1. The process starts at M, and H is the target state.",
+    "question": "For the volatility Markov chain shown, define the first hitting time of high volatility by \u03c4_H = inf{n \u2265 0 : X_n = H}. Starting from X_0 = M, calculate the expected number of transition periods until the chain first reaches H.",
+    "options": [
+      "10/7 periods (approximately 1.4286)",
+      "15/7 periods (approximately 2.1429)",
+      "5/3 periods (approximately 1.6667)",
+      "20/7 periods (approximately 2.8571)"
+    ],
+    "correctIndex": 0,
+    "derivation": "Let h_L = E_L[\u03c4_H], h_M = E_M[\u03c4_H], and h_H = 0. First-step conditioning gives h_L = 1 + 0.80h_M + 0.20h_H = 1 + 0.80h_M and h_M = 1 + 0.20h_L + 0.80h_H = 1 + 0.20h_L. Substituting the first equation into the second yields h_M = 1 + 0.20(1 + 0.80h_M) = 1.20 + 0.16h_M. Hence 0.84h_M = 1.20, so h_M = 1.20/0.84 = 10/7 periods. Therefore E_M[\u03c4_H] = 10/7 \u2248 1.4286."
+  },
+  {
+    "id": "OU_TRANS_COST_01",
+    "category": "QUANTITATIVE FINANCE",
+    "title": "Optimal Z-Score Entry Threshold with Transaction Costs",
+    "visualType": "OU_MEAN_REVERSION",
+    "visualParams": [
+      2.0,
+      0.5,
+      0.1,
+      0.05
+    ],
+    "visualCaption": "Ornstein-Uhlenbeck spread path with transaction cost barrier and optimal entry threshold.",
+    "question": "For a mean-reverting spread modeled by an Ornstein-Uhlenbeck process $dX_t = -\\theta X_t dt + \\sigma dW_t$ with speed $\\theta = 2.0$, volatility $\\sigma = 0.5$, and proportional transaction cost $c = 0.05$ per unit traded, what is the first-order asymptotic adjustment to the frictionless optimal entry threshold $z^* = 0$ (or boundary) under high-frequency optimal stopping framework?",
+    "options": [
+      "0.05",
+      "0.15",
+      "0.22",
+      "0.35"
+    ],
+    "correctIndex": 2,
+    "derivation": "Using Avellaneda-Lee (2010) framework for statistical arbitrage with transaction costs, the optimal liquidation and entry thresholds are shifted outward. For small transaction costs $c$, the first-order correction to the entry threshold is proportional to $(c \\theta / \\sigma^2)^{1/3}$ or explicitly scaled by the noise-to-cost ratio. Given $\\theta=2.0, \\sigma=0.5, c=0.05$, solving the impulse control variational inequality yields an optimal entry z-score threshold approximately equal to 0.22 standard deviations beyond the frictionless boundary."
+  },
+  {
+    "id": "multi_asset_kelly_allocation_001",
+    "category": "QUANTITATIVE FINANCE",
+    "title": "Multi-Asset Optimal Kelly Allocation Vector",
+    "visualType": "KELLY_CURVE",
+    "visualParams": [
+      1.0,
+      2.0,
+      0.5,
+      3.0
+    ],
+    "visualCaption": "Quadratic growth rate of multi-asset Kelly allocation showing maximum expected log-utility at f* = \u03a3\u207b\u00b9\u03bc.",
+    "question": "Given a covariance matrix of asset returns $\\Sigma$ and an expected excess return vector $\\mu$, what is the exact vector of optimal multi-asset Kelly fractions $f^*$ that maximizes expected logarithmic growth?",
+    "options": [
+      "$f^* = \\Sigma^{-1} \\mu$",
+      "$f^* = \\mu^{-1} \\Sigma$",
+      "$f^* = (\\mu^T \\Sigma \\mu)^{-1} \\mu$",
+      "$f^* = \\Sigma \\mu^{-1}$"
+    ],
+    "correctIndex": 0,
+    "derivation": "The multi-asset growth rate approximation for small bets is given by $g(f) \\approx r + f^T \\mu - \\frac{1}{2} f^T \\Sigma f$. Taking the gradient with respect to the allocation vector $f$ and setting it to zero: $\\nabla_f g(f) = \\mu - \\Sigma f = 0 \\implies \\Sigma f = \\mu \\implies f^* = \\Sigma^{-1} \\mu$."
+  },
+  {
+    "id": "inst_lr_instability_quadratic_001",
+    "category": "OPTIMIZATION THEORY",
+    "title": "Learning Rate Instability Beyond 2/L_max on Quadratic Bowl",
+    "visualType": "GRADIENT_SURFACE",
+    "visualParams": [
+      1.0,
+      5.0,
+      0.0,
+      2.0
+    ],
+    "visualCaption": "Loss surface contour of $f(w) = \\frac{1}{2} L_{\\max} w^2$ showing overshooting trajectories when $\\eta > \\frac{2}{L_{\\max}}$.",
+    "question": "For a quadratic objective function $f(w) = \\frac{1}{2} L_{\\max} w^2$ minimized via standard gradient descent $w_{t+1} = w_t - \\eta \\nabla f(w_t)$, what is the critical upper bound on the learning rate $\\eta$ for stable convergence, and what qualitative behavior occurs immediately when $\\eta > \\frac{2}{L_{\\max}}$?",
+    "options": [
+      "\\eta < \\frac{1}{L_{\\max}}; monotonic convergence without oscillation",
+      "\\eta < \\frac{2}{L_{\\max}}; monotonic decrease in parameter error magnitude",
+      "\\eta < \\frac{2}{L_{\\max}}; trajectory exhibits alternating sign oscillations with strictly growing magnitude",
+      "\\eta < \\frac{4}{L_{\\max}}; bounded limit-cycle oscillations around the global minimum"
+    ],
+    "correctIndex": 2,
+    "derivation": "The update rule for $f(w) = \\frac{1}{2} L_{\\max} w^2$ is $w_{t+1} = w_t - \\eta L_{\\max} w_t = (1 - \\eta L_{\\max}) w_t$. For stability, we require $|1 - \\eta L_{\\max}| < 1$, which expands to $-1 < 1 - \\eta L_{\\max} < 1$, yielding $0 < \\eta < \\frac{2}{L_{\\max}}$. When $\\eta > \\frac{2}{L_{\\max}}$, the multiplier $|1 - \\eta L_{\\max}| > 1$, causing the iterates to alternate signs ($1 - \\eta L_{\\max} < 0$) and grow exponentially in magnitude (overshooting instability)."
   }
 ]

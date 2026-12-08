@@ -122,11 +122,10 @@ fun VisualMathLabScreen(isExpandedTablet: Boolean) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.spatialBackgroundBrush())
-            .padding(horizontal = if (isExpandedTablet) 16.dp else 12.dp, vertical = 10.dp),
+            .padding(horizontal = if (isExpandedTablet) 16.dp else 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Clean header
+        // Frosted Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -142,32 +141,21 @@ fun VisualMathLabScreen(isExpandedTablet: Boolean) {
             ApexBadge(text = "SOLVED $solvedCount/${problems.size}", accent = palette.bidEmerald)
         }
 
-        // Category pills (horizontal scroll, mobile-friendly)
+        // Frosted Category Capsule Pills
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             items(categories) { cat ->
-                val active = selectedCategory == cat
-                Surface(
+                com.quantapex.os.core.designsystem.GlassChip(
+                    label = cat,
+                    selected = selectedCategory == cat,
                     onClick = {
                         selectedCategory = cat
                         currentIndex = 0
                     },
-                    color = if (active) palette.signalCyan.copy(alpha = 0.18f) else palette.surface,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, if (active) palette.signalCyan else palette.border)
-                ) {
-                    Text(
-                        text = cat,
-                        style = ApexTabularMono.copy(
-                            fontSize = 11.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) palette.signalCyan else palette.textSecondary
-                        ),
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
-                    )
-                }
+                    accent = palette.signalCyan
+                )
             }
         }
 
@@ -182,13 +170,13 @@ fun VisualMathLabScreen(isExpandedTablet: Boolean) {
         val isAnswered = chosen != null
 
         val visualCard: @Composable (Modifier) -> Unit = { mod ->
-            Surface(
-                color = palette.surface,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, palette.signalCyan.copy(alpha = 0.35f)),
-                modifier = mod
+            com.quantapex.os.core.designsystem.FrostedGlassCard(
+                modifier = mod,
+                cornerRadius = 22.dp,
+                accent = palette.signalCyan,
+                contentPadding = 14.dp
             ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -217,13 +205,13 @@ fun VisualMathLabScreen(isExpandedTablet: Boolean) {
         }
 
         val questionCard: @Composable (Modifier) -> Unit = { mod ->
-            Surface(
-                color = palette.surface,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, palette.border),
-                modifier = mod
+            com.quantapex.os.core.designsystem.FrostedGlassCard(
+                modifier = mod,
+                cornerRadius = 22.dp,
+                accent = palette.violet,
+                contentPadding = 14.dp
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = activeProblem.title,
                         style = ApexTabularMono.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary)
@@ -244,19 +232,19 @@ fun VisualMathLabScreen(isExpandedTablet: Boolean) {
                                 else -> palette.border
                             }
                             val bgColor = when {
-                                isAnswered && isCorrect -> palette.bidEmerald.copy(alpha = 0.16f)
-                                isAnswered && isSelected && !isCorrect -> palette.askCrimson.copy(alpha = 0.16f)
-                                else -> palette.surfaceElevated
+                                isAnswered && isCorrect -> palette.bidEmerald.copy(alpha = 0.20f)
+                                isAnswered && isSelected && !isCorrect -> palette.askCrimson.copy(alpha = 0.20f)
+                                else -> palette.surfaceElevated.copy(alpha = 0.55f)
                             }
                             Surface(
                                 onClick = { selectedAnswers[activeProblem.id] = idx },
                                 color = bgColor,
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(if (isAnswered && (isCorrect || isSelected)) 1.6.dp else 1.dp, borderColor),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(if (isAnswered && (isCorrect || isSelected)) 1.5.dp else 1.dp, borderColor),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -276,9 +264,9 @@ fun VisualMathLabScreen(isExpandedTablet: Boolean) {
                     if (isAnswered) {
                         val correct = chosen == activeProblem.correctIndex
                         Surface(
-                            color = (if (correct) palette.bidEmerald else palette.amber).copy(alpha = 0.12f),
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, (if (correct) palette.bidEmerald else palette.amber).copy(alpha = 0.5f)),
+                            color = (if (correct) palette.bidEmerald else palette.amber).copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, (if (correct) palette.bidEmerald else palette.amber).copy(alpha = 0.55f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -302,17 +290,19 @@ fun VisualMathLabScreen(isExpandedTablet: Boolean) {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        OutlinedButton(
+                        com.quantapex.os.core.designsystem.GlassPillButton(
+                            text = "← Previous",
                             onClick = { if (safeIndex > 0) currentIndex = safeIndex - 1 },
                             enabled = safeIndex > 0,
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                        ) { Text("← Previous", fontSize = 12.sp) }
+                            accent = palette.textSecondary
+                        )
 
-                        Button(
+                        com.quantapex.os.core.designsystem.GlassPillButton(
+                            text = "Next Visual →",
                             onClick = { currentIndex = (safeIndex + 1) % max(1, filtered.size) },
-                            colors = ButtonDefaults.buttonColors(containerColor = palette.signalCyan, contentColor = palette.obsidian),
-                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)
-                        ) { Text("Next Visual Problem →", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                            accent = palette.signalCyan,
+                            filled = true
+                        )
                     }
                 }
             }
