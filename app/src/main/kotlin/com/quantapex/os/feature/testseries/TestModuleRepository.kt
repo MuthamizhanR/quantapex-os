@@ -300,7 +300,7 @@ class TestModuleRepository(private val appContext: Context) {
                 id = "js_exp_01",
                 stem = "A market maker quotes symmetric spread s around mid 100.00. 25% of order flow is informed knowing true value V = 100.00 ± 0.20, while 75% is uninformed noise equally split buy/sell. What minimum half-spread h (so Ask=100+h, Bid=100-h) breaks even in expectation?",
                 codeSnippet = null,
-                options = ["$0.025", "$0.050", "$0.080", "$0.100"],
+                options = listOf("$0.025", "$0.050", "$0.080", "$0.100"),
                 correctIndex = 1,
                 explanation = "Informed flow always trades when |V - Mid| = 0.20 > h, costing (0.20 - h) with probability 0.25. Noise flow pays +h with probability 0.75. Zero-profit Glosten-Milgrom condition: 0.75*h - 0.25*(0.20 - h) = 0 => h = 0.050 (full spread $0.10).",
                 antigravityFollowupPrompt = "Simulate a Glosten-Milgrom sequential Bayesian market-making book in Python 3.12 verifying spread convergence."
@@ -309,7 +309,7 @@ class TestModuleRepository(private val appContext: Context) {
                 id = "js_exp_02",
                 stem = "You roll a fair 6-sided die up to 3 times, keeping your final roll if you stop early. Under backward induction, what is the optimal expected payout of the game?",
                 codeSnippet = null,
-                options = ["4.250", "4.500", "4.667", "4.950"],
+                options = listOf("4.250", "4.500", "4.667", "4.950"),
                 correctIndex = 2,
                 explanation = "V_1 = 3.5. With 2 rolls left, keep 4,5,6 (avg 5) and reroll 1,2,3: V_2 = 0.5*5 + 0.5*3.5 = 4.25. With 3 rolls left, keep 5,6 (avg 5.5) and reroll 1..4 (< 4.25): V_3 = (2/6)*5.5 + (4/6)*4.25 = 11/6 + 17/6 = 28/6 = 4.667.",
                 antigravityFollowupPrompt = "Write a general N-roll discrete optimal stopping solver and Monte Carlo verifier in Python 3.12."
@@ -318,7 +318,7 @@ class TestModuleRepository(private val appContext: Context) {
                 id = "js_exp_03",
                 stem = "Target firm value V is Uniform[0, 100] known only to the seller. If acquired, synergy doubles its value to 1.5*V for you. The seller accepts any bid B >= V. What is your optimal bid B?",
                 codeSnippet = null,
-                options = ["B = 0 (Winner's Curse: any positive bid has negative EV)", "B = 33.33", "B = 50.00", "B = 66.67"],
+                options = listOf("B = 0 (Winner's Curse: any positive bid has negative EV)", "B = 33.33", "B = 50.00", "B = 66.67"),
                 correctIndex = 0,
                 explanation = "Conditional on acceptance (V <= B), expected seller value is E[V | V <= B] = B/2. Your post-synergy value is 1.5 * (B/2) = 0.75*B, yielding net EV = 0.75*B - B = -0.25*B < 0 for every B > 0 (Akerlof adverse selection / Winner's Curse).",
                 antigravityFollowupPrompt = "Build an adverse-selection limit-order execution simulator quantifying conditional fill markout toxicity."
@@ -327,7 +327,7 @@ class TestModuleRepository(private val appContext: Context) {
                 id = "js_exp_04",
                 stem = "An Ornstein-Uhlenbeck spread follows dX_t = -theta * X_t dt + sigma dW_t with daily theta = 0.10. What is its theoretical mean-reversion half-life in trading days?",
                 codeSnippet = "half_life = ln(2) / theta",
-                options = ["3.47 days", "6.93 days", "10.00 days", "13.86 days"],
+                options = listOf("3.47 days", "6.93 days", "10.00 days", "13.86 days"),
                 correctIndex = 1,
                 explanation = "E[X_t | X_0] = X_0 * exp(-theta * t). Setting exp(-theta * t_half) = 0.5 gives t_half = ln(2) / 0.10 = 6.931 days.",
                 antigravityFollowupPrompt = "Implement an AR(1)-to-Ornstein-Uhlenbeck MLE parameter estimator with half-life confidence intervals in NumPy."
@@ -336,7 +336,7 @@ class TestModuleRepository(private val appContext: Context) {
                 id = "js_exp_05",
                 stem = "In continuous-time Merton/Kelly portfolio choice with asset excess drift mu = 12% and annual volatility sigma = 20%, what leverage f* maximizes geometric log-wealth growth rate g(f) = mu*f - 0.5*sigma^2*f^2?",
                 codeSnippet = null,
-                options = ["1.50x", "2.00x", "3.00x", "6.00x"],
+                options = listOf("1.50x", "2.00x", "3.00x", "6.00x"),
                 correctIndex = 2,
                 explanation = "dg/df = mu - sigma^2 * f = 0 => f* = mu / sigma^2 = 0.12 / (0.20^2) = 0.12 / 0.04 = 3.00x (and Half-Kelly uses 1.50x capturing 75% of log-growth with 25% of variance).",
                 antigravityFollowupPrompt = "Simulate continuous vs jump-diffusion Merton-Kelly leverage curves showing why jump kurtosis lowers optimal f*."

@@ -57,7 +57,7 @@ private val CURATED_ARENA_DRILLS = listOf(
         category = "BAYESIAN TOXICITY",
         title = "Informed Sweep Posterior Odds",
         prompt = "Prior probability that an institutional counterparty is 'Informed' (knows next earnings jump) is 20% (Prior Odds 1 : 4). An informed trader sweeps your entire top-of-book ask with probability 0.80, whereas a noise liquidity trader sweeps with probability 0.10. You just got swept on the ask. What is the posterior probability that the trader was Informed?",
-        options = ["44.4%", "50.0%", "66.7%", "80.0%"],
+        options = listOf("44.4%", "50.0%", "66.7%", "80.0%"),
         correctIndex = 2,
         derivation = "Likelihood Ratio LR = P(Sweep | Informed) / P(Sweep | Noise) = 0.80 / 0.10 = 8. Posterior Odds = Prior Odds (1/4) * LR (8) = 2 : 1 => Posterior Probability = 2 / (2 + 1) = 66.7%. Immediately skew your mid upward!"
     ),
@@ -65,12 +65,12 @@ private val CURATED_ARENA_DRILLS = listOf(
         category = "OPTIONALITY & STOPPING",
         title = "Two-Roll Fair Die Stopping Value",
         prompt = "You roll a fair 6-sided die ($1..$6 payout). After Roll 1, you may either cash out or forfeit Roll 1 and take Roll 2. What is your optimal threshold on Roll 1 and exact Expected Value of the game?",
-        options = [
+        options = listOf(
             "Keep 4, 5, 6 -> EV = $4.25",
             "Keep 5, 6 -> EV = $4.25",
             "Keep 4, 5, 6 -> EV = $4.50",
             "Keep 3, 4, 5, 6 -> EV = $4.00"
-        ],
+        ),
         correctIndex = 0,
         derivation = "Continuation EV of Roll 2 is E[X] = $3.50. Therefore on Roll 1, keep iff X > 3.50 -> keep {4, 5, 6} (prob 1/2, conditional mean $5.00) and reroll {1, 2, 3} (prob 1/2, EV $3.50). Total EV = 0.5 * 5.00 + 0.5 * 3.50 = $4.25."
     ),
@@ -78,7 +78,7 @@ private val CURATED_ARENA_DRILLS = listOf(
         category = "ADVERSE SELECTION",
         title = "Mystery Asset Acquisition (Winner's Curse)",
         prompt = "A counterparty holds a mineral lease worth V ~ Uniform[$0, $100M], known to them. Under your firm's tech, it is worth 1.4 * V. They accept any cash offer B >= V. What bid B maximizes your expected profit?",
-        options = ["$0M (Do not bid positive)", "$40M", "$50M", "$70M"],
+        options = listOf("$0M (Do not bid positive)", "$40M", "$50M", "$70M"),
         correctIndex = 0,
         derivation = "Conditioned on fill (V <= B), E[V | V <= B] = B / 2. Your expected value is 1.4 * (B / 2) = 0.70 * B. Expected PnL = P(V <= B) * (0.70*B - B) = (B/100) * (-0.30*B) < 0 for all B > 0!"
     ),
@@ -86,7 +86,7 @@ private val CURATED_ARENA_DRILLS = listOf(
         category = "BAYESIAN REGIMES",
         title = "Biased Coin Martingale Inference",
         prompt = "A bag has 1 Fair coin (P(H)=0.5) and 1 Momentum coin (P(H)=0.8). You draw one at random and flip 3 Heads in a row (HHH). What is the probability you hold the Momentum coin?",
-        options = ["64.0%", "76.2%", "80.3%", "88.9%"],
+        options = listOf("64.0%", "76.2%", "80.3%", "88.9%"),
         correctIndex = 2,
         derivation = "P(HHH | Fair) = 0.5^3 = 0.125. P(HHH | Mom) = 0.8^3 = 0.512. With equal 1:1 prior odds, Posterior = 0.512 / (0.512 + 0.125) = 512 / 637 = 80.38%."
     ),
@@ -94,7 +94,7 @@ private val CURATED_ARENA_DRILLS = listOf(
         category = "KELLY & EDGE",
         title = "Asymmetric Binary Option Sizing",
         prompt = "A binary event contract trades at $0.40 (pays $1.00 if Yes, $0.00 if No -> net win odds b = 0.60 / 0.40 = 1.50 : 1). Your model estimates true probability p = 0.52. What is exact Full-Kelly fraction f* of bankroll to stake?",
-        options = ["12.0%", "15.0%", "20.0%", "26.0%"],
+        options = listOf("12.0%", "15.0%", "20.0%", "26.0%"),
         correctIndex = 2,
         derivation = "f* = p - (1 - p) / b = 0.52 - 0.48 / 1.50 = 0.52 - 0.32 = 0.20 (20.0% Full Kelly; institutional desks typically deploy Half-Kelly = 10.0%)."
     ),
@@ -102,7 +102,7 @@ private val CURATED_ARENA_DRILLS = listOf(
         category = "OPTIONALITY",
         title = "Max of Two Uniform Draws Pricing",
         prompt = "A structured note pays max(U_1, U_2) * $100 where U_1, U_2 are independent Uniform[0, 1]. What is the risk-neutral fair mid price?",
-        options = ["$50.00", "$62.50", "$66.67", "$75.00"],
+        options = listOf("$50.00", "$62.50", "$66.67", "$75.00"),
         correctIndex = 2,
         derivation = "CDF of M = max(U_1, U_2) is F(m) = m^2 on [0, 1], so PDF is f(m) = 2m. E[M] = integral_0^1 m * (2m) dm = [2/3 m^3]_0^1 = 2/3 -> $66.67."
     )

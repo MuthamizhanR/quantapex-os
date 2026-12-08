@@ -237,17 +237,17 @@ class LiveScoutRepository(private val dao: QuantApexDao) {
                     # Order Flow Imbalance (OFI) — Microstructure Alpha Digest
                     
                     ## Core Finding
-                    Short-horizon mid-price changes $\Delta P_t$ over sub-second to 10-second windows exhibit a remarkably clean linear relationship with **Order Flow Imbalance ($\text{OFI}_t$)**:
+                    Short-horizon mid-price changes ΔP_t over sub-second to 10-second windows exhibit a remarkably clean linear relationship with **Order Flow Imbalance (OFI_t)**:
                     
-                    $$\Delta P_k = \beta \cdot \text{OFI}_k + \epsilon_k$$
+                    > ΔP_k = β · OFI_k + ε_k
                     
-                    where $\beta \propto \frac{1}{D}$ scales inversely with average top-of-book queue depth $D$.
+                    where β ∝ 1 / D scales inversely with average top-of-book queue depth D.
                     
                     ## Event-Level Construction
-                    - Bid arrival or upward bid price revision adds $+q_n$ to $\text{OFI}$.
-                    - Bid cancellation or downward bid revision subtracts $-q_n$ from $\text{OFI}$.
-                    - Ask arrival or downward ask revision subtracts $-q_n$ from $\text{OFI}$.
-                    - Ask cancellation or aggressive buy sweep adds $+q_n$ to $\text{OFI}$.
+                    - Bid arrival or upward bid price revision adds +q_n to OFI.
+                    - Bid cancellation or downward bid revision subtracts -q_n from OFI.
+                    - Ask arrival or downward ask revision subtracts -q_n from OFI.
+                    - Ask cancellation or aggressive buy sweep adds +q_n to OFI.
                     
                     ```python
                     def compute_ofi_step(b_px, b_sz, prev_b_px, prev_b_sz, a_px, a_sz, prev_a_px, prev_a_sz):
@@ -269,16 +269,16 @@ class LiveScoutRepository(private val dao: QuantApexDao) {
                     # Avellaneda-Stoikov Optimal Market-Making Control
                     
                     ## Core Equations
-                    A risk-averse market maker holding inventory $q_t$ with risk-aversion $\gamma$ and volatility $\sigma$ shifts their indifferent **Reservation Price** $r(s, q, t)$ away from mid-price $s_t$:
+                    A risk-averse market maker holding inventory q_t with risk-aversion γ and volatility σ shifts their indifferent **Reservation Price** r(s, q, t) away from mid-price s_t:
                     
-                    $$r(s, q, t) = s - q \gamma \sigma^2 (T - t)$$
+                    > r(s, q, t) = s - q · γ · σ² · (T - t)
                     
-                    And quotes optimal symmetric spread $\delta^a + \delta^b$ around $r(s, q, t)$:
+                    And quotes optimal symmetric spread δᵃ + δᵇ around r(s, q, t):
                     
-                    $$\delta^a + \delta^b = \gamma \sigma^2 (T - t) + \frac{2}{\gamma} \ln\left(1 + \frac{\gamma}{\kappa}\right)$$
+                    > δᵃ + δᵇ = γ · σ² · (T - t) + (2 / γ) · ln(1 + γ / κ)
                     
-                    - When long inventory ($q > 0$), $r < s$: both bid and ask shift downward to attract buyers and deter sellers.
-                    - As order-book liquidity intensity $\kappa$ drops, optimal spread widens automatically.
+                    - When long inventory (q > 0), r < s: both bid and ask shift downward to attract buyers and deter sellers.
+                    - As order-book liquidity intensity κ drops, optimal spread widens automatically.
                 """.trimIndent(),
                 url = "https://math.nyu.edu/~avellane/HighFrequencyTrading.pdf",
                 tagsCsv = "q-fin.TR,Market-Making,Inventory-Skew",
@@ -294,7 +294,7 @@ class LiveScoutRepository(private val dao: QuantApexDao) {
                     
                     ## Architectural Invariants
                     - **Never put locks in the critical matching or pricing hot path:** Serialize all market-data ticks, timer heartbeats, and fill acknowledgments onto a single totally-ordered append-only ring buffer / multicast log.
-                    - **Bit-for-bit Deterministic Replay:** Because every state transition is a pure function $(S_{t-1}, E_t) \to S_t$ with timestamps carried inside the event $E_t$ (never calling `System.now()` mid-logic!), production incidents and backtests replay identically down to the nanosecond.
+                    - **Bit-for-bit Deterministic Replay:** Because every state transition is a pure function (S_(t-1), E_t) -> S_t with timestamps carried inside the event E_t (never calling `System.now()` mid-logic!), production incidents and backtests replay identically down to the nanosecond.
                     - **Integer Price Representation:** Represent all prices in scaled fixed-point integer ticks (`int64`) so matching invariants never suffer IEEE-754 associative drift.
                 """.trimIndent(),
                 url = "https://blog.janestreet.com/",
