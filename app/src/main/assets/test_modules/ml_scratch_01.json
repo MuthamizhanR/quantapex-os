@@ -1,0 +1,220 @@
+{
+  "moduleId": "ml_scratch_01",
+  "version": 1,
+  "title": "Reverse-Mode Autograd, Matrix Jacobians & Purged Time-Series ML",
+  "category": "TRACK_ML",
+  "difficulty": "KARPATHY / BLOOMBERG",
+  "questionCount": 15,
+  "questions": [
+    {
+      "id": "ml_01",
+      "stem": "In a minimal reverse-mode scalar autograd engine (Micrograd), you evaluate `x = Value(3.0); a = x * x; b = 2.0 * x; y = a + b` and run `y.backward()`. If a bug in the `Value._backward` closure assigns `self.grad = local_grad * out.grad` instead of accumulating `+=`, what happens to `x.grad` (true `dy/dx = 8.0`)?",
+      "codeSnippet": "x = Value(3.0)\na = x * x      # da/dx = 2*x = 6\nb = 2.0 * x    # db/dx = 2\ny = a + b      # dy/dx = 8\ny.backward()",
+      "options": [
+        "`x.grad` becomes `8.0` because topological sort merges duplicate edges automatically.",
+        "`x.grad` overwrites to either `6.0` or `2.0` (depending on child traversal order) because fan-out nodes in a DAG require multivariable chain-rule summation (`+=`).",
+        "`x.grad` becomes `12.0` (`6.0 * 2.0`).",
+        "The backward pass enters an infinite recursion cycle."
+      ],
+      "correctIndex": 1,
+      "explanation": "By the multivariable chain rule, when node `x` fans out to multiple downstream consumers (`a` and `b`), dy/dx = (dy/da)(da/dx) + (dy/db)(db/dx) = 6 + 2 = 8. In reverse-mode autograd, nodes are visited in reverse topological order (`y -> b -> a -> x` or `y -> a -> b -> x`). Assigning `=` overwrites the gradient contribution from the earlier backward edge, leaving `x.grad` as 6.0 or 2.0. Accumulation `+=` (after zeroing grads before each pass) is mandatory for correctness on any non-tree DAG.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 scalar Micrograd DAG engine supporting `+`, `*`, `**`, `tanh`, `exp`, and topological `backward()`, and write a finite-difference gradient check asserting `< 1e-9` error on a diamond computation graph."
+    },
+    {
+      "id": "ml_02",
+      "stem": "For a mini-batch linear layer Y = X W + b with X in R^(B x D_in), W in R^(D_in x D_out), b in R^(1 x D_out), and scalar loss L, let G = dL/dY in R^(B x D_out) be the upstream gradient. What are the exact matrix backprop formulas for dL/dW, dL/dX, and dL/db?",
+      "codeSnippet": "# Forward:\nY = X @ W + b  # shapes: (B, D_in) @ (D_in, D_out) + (D_out,)",
+      "options": [
+        "dW = G @ X.T, dX = W @ G.T, db = G.mean(axis=0)",
+        "dW = X.T @ G, dX = G @ W.T, db = G.sum(axis=0)",
+        "dW = X @ G, dX = G.T @ W, db = G.sum(axis=1)",
+        "dW = G.T @ X, dX = W.T @ G, db = G.sum(axis=0)"
+      ],
+      "correctIndex": 1,
+      "explanation": "Match tensor contractions and shapes: dW must have shape (D_in, D_out). Since X.T is (D_in, B) and G is (B, D_out), dL/dW_{ij} = sum_b X_{bi} G_{bj} = (X.T @ G)_{ij}. Similarly, dX must have shape (B, D_in); contracting over D_out gives dL/dX_{bi} = sum_j G_{bj} W_{ij} = (G @ W.T)_{bi}. Finally, broadcasting `b` across B rows sums its sensitivity across the batch axis: dL/db_j = sum_b G_{bj} = G.sum(axis=0).",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy 2-layer MLP trained purely with manual matrix backprop (`X.T @ G`, `G @ W.T`), verifying every parameter gradient against centered finite differences `(L(w+eps) - L(w-eps)) / (2*eps)`."
+    },
+    {
+      "id": "ml_03",
+      "stem": "Given raw logits z in R^K, softmax probabilities p_k = exp(z_k) / sum_j exp(z_j), and one-hot target y in {0, 1}^K (sum y_k = 1), what is the exact fused analytical gradient dL/dz of the cross-entropy loss L = -sum_k y_k ln(p_k)?",
+      "codeSnippet": "z_shift = z - np.max(z, axis=-1, keepdims=True)\np = np.exp(z_shift) / np.sum(np.exp(z_shift), axis=-1, keepdims=True)",
+      "options": [
+        "dL/dz = -y / p",
+        "dL/dz = p - y",
+        "dL/dz = (p - y) * p * (1 - p)",
+        "dL/dz = y - ln(p)"
+      ],
+      "correctIndex": 1,
+      "explanation": "Write L = -sum_k y_k z_k + (sum_k y_k) * ln(sum_j exp(z_j)) = -sum_k y_k z_k + ln(sum_j exp(z_j)). Differentiating with respect to z_i gives dL/dz_i = -y_i + exp(z_i) / sum_j exp(z_j) = p_i - y_i. Subtracting max(z) before exponentiating cancels identically in numerator and denominator while preventing float64 overflow (`exp(710) = inf`), and fusing log-softmax with NLL prevents `log(0)` underflow.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy numerically stable log-sum-exp cross-entropy module and compare `p - y` against finite-difference perturbations even when logits reach magnitudes of 10,000."
+    },
+    {
+      "id": "ml_04",
+      "stem": "What is the exact Jacobian matrix J in R^(K x K) of the softmax map p = softmax(z), where J_{ij} = dp_i / dz_j, and what is its exact matrix rank when all p_i > 0?",
+      "codeSnippet": null,
+      "options": [
+        "J = diag(p) - p p^T; rank(J) = K - 1 (nullspace spanned by 1 = [1,...,1]^T)",
+        "J = diag(p) + p p^T; rank(J) = K",
+        "J = p p^T - diag(p); rank(J) = 1",
+        "J = I_K - p p^T; rank(J) = K - 1"
+      ],
+      "correctIndex": 0,
+      "explanation": "By quotient rule on p_i = exp(z_i) / Z with Z = sum_k exp(z_k): for i == j, dp_i/dz_i = (exp(z_i)*Z - exp(z_i)^2)/Z^2 = p_i(1 - p_i); for i != j, dp_i/dz_j = -exp(z_i)exp(z_j)/Z^2 = -p_i p_j. In matrix form, J = diag(p) - p p^T. Notice J @ 1 = p - p(p^T 1) = p - p = 0 because softmax is shift-invariant: softmax(z + c*1) = softmax(z). Since p_i > 0, J is symmetric positive semi-definite with exact rank K - 1.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy verification computing `np.diag(p) - np.outer(p, p)`, checking `np.linalg.matrix_rank(J) == K - 1`, and confirming `J @ np.ones(K) == 0`."
+    },
+    {
+      "id": "ml_05",
+      "stem": "In a deep MLP using ReLU activations a = max(0, W x), weights w_{ji} are initialized i.i.d. with mean 0 and variance sigma_w^2, and inputs x have zero mean, variance v, and dimension n_in. To preserve E[a_j^2] == v across layers (Kaiming He initialization), what must sigma_w be?",
+      "codeSnippet": null,
+      "options": [
+        "sigma_w = 1 / sqrt(n_in)",
+        "sigma_w = sqrt(2 / n_in)",
+        "sigma_w = sqrt(2 / (n_in + n_out))",
+        "sigma_w = 2 / n_in"
+      ],
+      "correctIndex": 1,
+      "explanation": "For pre-activation y_j = sum_{i=1}^{n_in} w_{ji} x_i, independence and zero mean give E[y_j] = 0 and Var(y_j) = n_in * sigma_w^2 * E[x_i^2]. Because w_{ji} is symmetric around 0, y_j has a symmetric distribution around 0, so ReLU zeroes out half the distribution: E[a_j^2] = E[max(0, y_j)^2] = (1/2) * Var(y_j) = (1/2) * n_in * sigma_w^2 * E[x_i^2]. Setting (1/2) * n_in * sigma_w^2 = 1 yields sigma_w^2 = 2 / n_in, i.e., sigma_w = sqrt(2 / n_in). Xavier (`1/n_in`) lacks the factor of 2 and causes activations to shrink by 2^(-L/2) across L ReLU layers.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy experiment propagating random vectors through a 30-layer ReLU MLP under Xavier vs Kaiming initialization and plotting per-layer activation standard deviation on a log scale."
+    },
+    {
+      "id": "ml_06",
+      "stem": "Consider a 50-layer network without residual connections where each layer's Jacobian J_l has spectral norm 0.90, versus a residual network x_{l+1} = x_l + F_l(x_l) where each residual block's Jacobian satisfies ||J_{F_l}||_2 <= 0.10. Why do residual connections prevent vanishing gradients?",
+      "codeSnippet": null,
+      "options": [
+        "Residual connections replace backprop with forward-mode automatic differentiation.",
+        "Without skips, the product Jacobian scales as 0.90^50 ≈ 0.00515 (exponential decay); with skips, dx_L/dx_0 = prod_l (I + J_{F_l}) contains the identity term I, creating an unimpeded gradient highway.",
+        "Residual connections clamp all weights to unit norm after every step.",
+        "Skip connections double the learning rate for early layers automatically."
+      ],
+      "correctIndex": 1,
+      "explanation": "In a plain sequential stack, dL/dx_0 = dL/dx_L * J_L * J_{L-1} * ... * J_1. If singular values are 0.90, 0.90^50 ≈ 0.00515 (and 0.80^50 ≈ 1.4e-5), starving early layers of gradient signal. In a ResNet, dx_{l+1}/dx_l = I + J_{F_l}. Expanding prod_{l=1}^L (I + J_{F_l}) = I + sum_l J_{F_l} + ... ensures the gradient dL/dx_L propagates directly to early layers via the identity matrix I without multiplicative attenuation.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy 50-layer linear/tanh chain comparing `||dL/dx_0||_2` across plain vs residual (`x + 0.1 * tanh(W @ x)`) architectures."
+    },
+    {
+      "id": "ml_07",
+      "stem": "In Scaled Dot-Product Attention Attention(Q, K, V) = softmax((Q K^T) / sqrt(d_k)) V, suppose Q and K entries are i.i.d. N(0, 1) with head dimension d_k = 64. Why is dividing by sqrt(d_k) = 8 mathematically required?",
+      "codeSnippet": null,
+      "options": [
+        "To make the attention matrix Q K^T orthogonal.",
+        "Because Var(q . k) = d_k = 64 (std = 8); unscaled logits swing to +/-16, saturating softmax into near-one-hot weights where the softmax Jacobian diag(p) - p p^T ≈ 0 (vanishing gradients).",
+        "Because float64 matrix multiplication overflows at d_k = 64 without scaling.",
+        "To force every attention row to have Euclidean norm 1."
+      ],
+      "correctIndex": 1,
+      "explanation": "For independent unit-variance vectors q, k in R^{d_k}, E[q_i k_i] = 0 and Var(q_i k_i) = E[q_i^2] E[k_i^2] = 1. Summing d_k independent terms gives E[q . k] = 0 and Var(q . k) = d_k = 64, so std = sqrt(d_k) = 8. Without 1/sqrt(d_k), dot products routinely hit +/-16, driving softmax weights p_i -> 1 for one token and ~0 for all others. Since d(softmax)/dz = diag(p) - p p^T = 0 when p is one-hot, gradients vanish completely.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy experiment measuring empirical variance of `Q @ K.T` and Frobenius norm of the softmax Jacobian `||diag(p) - p p^T||_F` across d_k in [4, 16, 64, 256, 1024] with and without 1/sqrt(d_k) scaling."
+    },
+    {
+      "id": "ml_08",
+      "stem": "You train a decoder-only Transformer on 5-minute financial bar sequences to predict next-bar return r_{t+1}. Which causal masking implementation introduces silent lookahead leakage or breaks probability conservation?",
+      "codeSnippet": "# Scores S has shape (T, T)\nmask = np.triu(np.ones((T, T), dtype=bool), k=1)  # upper triangle j > i",
+      "options": [
+        "Setting `S[mask] = -np.inf` BEFORE softmax.",
+        "Setting `S[mask] = -1e9` in float32 BEFORE softmax.",
+        "Computing `A = softmax(S)` first and THEN setting `A[mask] = 0` without renormalizing, or using `k=1` vs `k=0` while accidentally including target r_{t} in input token t.",
+        "Adding a log-barrier bias `S = S + np.where(mask, -np.inf, 0.0)` before softmax."
+      ],
+      "correctIndex": 2,
+      "explanation": "Masking MUST happen on pre-softmax logits (`S[mask] = -np.inf`) so `exp(-inf) = 0` and the remaining causal weights (`j <= i`) properly sum to 1. Zeroing `A[mask] = 0` *after* softmax leaves row sums strictly less than 1 (distorting output scale) and still lets future keys enter the denominator `sum_j exp(S_{ij})` during the forward pass and receive indirect gradient signals through `Z`! Also note that in float16 (`max ~ 65504`), `-1e9` overflows to `-inf`, whereas `-1e4` or `-np.finfo(dtype).max` is safer if `-inf` causes NaNs on all-masked rows.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy causal self-attention layer and write a perturbation unit test asserting that changing future token `x[t+1]` produces `0.0` change in output `y[t]` and `0.0` gradient `dy[t]/dx[t+1]`."
+    },
+    {
+      "id": "ml_09",
+      "stem": "Why does standard `BatchNorm1d` across a mini-batch of financial time-series windows frequently degrade live out-of-sample PnL compared to `LayerNorm`, even when training loss looks superior?",
+      "codeSnippet": null,
+      "options": [
+        "`BatchNorm1d` uses float16 accumulators during inference.",
+        "`BatchNorm1d` normalizes across the batch dimension (mixing statistics from future/different market volatility regimes into each sample during shuffled training, and relying on stale running EMA moments at inference under regime shifts), whereas `LayerNorm` normalizes strictly within each individual sample's feature channels.",
+        "`LayerNorm` has zero learnable parameters whereas `BatchNorm1d` has two.",
+        "`BatchNorm1d` cannot be differentiated in reverse-mode autograd."
+      ],
+      "correctIndex": 1,
+      "explanation": "BatchNorm computes mu_B and sigma_B across all samples in a mini-batch. In shuffled financial batches, quiet-regime bars get normalized using crisis-regime bars in the same batch (cross-temporal leakage), and during live trading (batch_size=1), BatchNorm switches to frozen training-set running moments (mu_running, sigma_running), failing catastrophically when volatility shifts 3x. LayerNorm computes statistics strictly across the feature/channel axis per single timestamp/window, making training and single-tick inference mathematically identical with zero batch leakage.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy regime-shift test comparing `BatchNorm` (train batch stats vs inference running stats) against `LayerNorm` when test-period volatility triples relative to training."
+    },
+    {
+      "id": "ml_10",
+      "stem": "You train a LightGBM classifier on daily bars where each label y_t is the 10-day forward return (t -> t+10) and features X_t use a 20-day rolling lookback. In K-Fold CV, a validation fold covers days [500, 600]. Why are **Purging** and **Embargoing** (Lopez de Prado) both required on the training set?",
+      "codeSnippet": null,
+      "options": [
+        "Purging removes outliers > 3 sigma; Embargoing drops weekends.",
+        "Purging removes training samples just before t=500 (t in [491, 499]) whose 10-day label windows overlap validation days >= 500; Embargoing removes training samples immediately after t=600 (e.g., [601, 610]) to block serial-correlation leakage from validation outcomes into subsequent training features.",
+        "Purging drops validation rows; Embargoing drops features with VIF > 5.",
+        "Purging and Embargoing are only needed for unsupervised clustering, not supervised learning."
+      ],
+      "correctIndex": 1,
+      "explanation": "Standard K-Fold assumes i.i.d. samples, which overlapping financial labels violate violently. A training observation at t=495 uses label return(495 -> 505), directly overlapping 5 days of validation price path [500, 505]—so purging training samples whose label spans [t, t+10] intersect [500, 600] eliminates direct label leakage. Additionally, training observations right after t=600 (e.g. t=602) have 20-day rolling features computed over [583, 602] that share 18 days with validation bars; placing an embargo buffer after t=600 prevents serial correlation / overlapping feature leakage.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 Purged & Embargoed K-Fold splitter (`PurgedKFold`) over synthetic overlapping 10-day return labels and demonstrate how standard `KFold` inflates apparent out-of-sample AUC on pure random-walk noise."
+    },
+    {
+      "id": "ml_11",
+      "stem": "A quant fits `scaler = StandardScaler().fit(X)` on the full 10-year feature matrix `X` (2015-2024) before running a strict walk-forward train/test split (train 2015-2019, test 2020-2024). Why does this contaminate the 2015-2019 model even though future labels `y` were never touched?",
+      "codeSnippet": "# Subtle lookahead leak:\nX_scaled = (X - X.mean(axis=0)) / X.std(axis=0)\nmodel.fit(X_scaled[:1260], y[:1260])",
+      "options": [
+        "It does not leak because `X` contains only past prices at each row.",
+        "Global `mean(X)` and `std(X)` embed 2020-2024 regime shifts (such as the 2020 volatility spike or secular drift) into 2015-2019 training features, leaking future scale and extremum bounds into model thresholds and regularization.",
+        "`StandardScaler` sorts rows chronologically by magnitude before scaling.",
+        "Dividing by global `std(X)` changes the rank of `X`."
+      ],
+      "correctIndex": 1,
+      "explanation": "Global feature scaling injects future distributional moments (mean, variance, min/max) from 2020-2024 into every 2015-2019 training row. For example, if a volatility feature spikes to 80 in March 2020, global `std` inflates, shrinking 2015-2019 z-scores; conversely, knowing that a 2018 feature sits at +2.9 global sigma leaks that few larger excursions happen over the next 6 years. Every preprocessing transform (`StandardScaler`, PCA, quantile binning, target encoding) MUST be fit strictly inside the training window or via causal expanding/rolling windows.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy walk-forward backtest comparing global `fit_transform` vs strictly causal expanding-window scaling on a synthetic regime-switching return series to measure phantom Sharpe inflation."
+    },
+    {
+      "id": "ml_12",
+      "stem": "Why did Loshchilov & Hutter replace L2-regularized Adam with AdamW (decoupled weight decay)?",
+      "codeSnippet": "# Adam + L2: g_t = grad_loss + lam * w_t\n# AdamW:     w_{t+1} = (1 - lr * lam) * w_t - lr * m_hat / (sqrt(v_hat) + eps)",
+      "options": [
+        "AdamW removes the momentum buffer `m_t` to halve GPU memory.",
+        "In Adam with L2 penalty in the loss, `lam * w_t` enters `g_t` and gets divided by `sqrt(v_hat) + eps`, so parameters with large historical gradients receive weaker weight decay; AdamW decouples decay directly on `w_t` so shrinkage is uniform across all parameters.",
+        "AdamW forces weights to remain strictly positive.",
+        "Adam with L2 is not convex whereas AdamW is convex."
+      ],
+      "correctIndex": 1,
+      "explanation": "In standard Adam + L2, the penalty gradient `lam * w_t` is added to `g_t` BEFORE computing adaptive second moments `v_t` and scaling by `1 / (sqrt(v_hat) + eps)`. Consequently, weights with large gradient variance `v_hat` have their regularization shrunk by `1/sqrt(v_hat)`, breaking equivalence between L2 penalty and weight decay! AdamW applies multiplicative decay `(1 - lr * lam) * w_t` outside the adaptive preconditioner, restoring scale-invariant regularization and decoupling optimal `lr` from `weight_decay`.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy optimizer comparison running Adam+L2 vs AdamW on an anisotropic quadratic bowl `0.5 * (100*w1^2 + 0.01*w2^2)` to visualize differing shrinkage rates across high- and low-curvature coordinates."
+    },
+    {
+      "id": "ml_13",
+      "stem": "When training sequence models on heavy-tailed financial returns, gradient spikes occur. Comparing global L2 norm clipping (`g <- g * min(1, tau / ||g||_2)`) vs element-wise value clipping (`np.clip(g, -tau, tau)`), what geometric property distinguishes them?",
+      "codeSnippet": null,
+      "options": [
+        "Element-wise clipping preserves gradient direction while global norm clipping rotates it.",
+        "Global L2 norm clipping scales all coordinates by the same scalar factor, preserving the exact steepest-descent direction `-grad L`, whereas element-wise clipping clips large components asymmetrically and rotates the update direction away from `-grad L`.",
+        "Global norm clipping sets small gradients to zero.",
+        "Both produce the exact same update vector whenever `||g||_2 > tau`."
+      ],
+      "correctIndex": 1,
+      "explanation": "Suppose g = [10, 1]^T and tau = 2. Element-wise clipping gives [2, 1]^T (a 26.6 deg rotation from [10, 1], changing the relative step across parameters!). Global L2 norm clipping divides the entire vector by ||g||_2 / tau = sqrt(101) / 2, yielding (2 / sqrt(101)) * [10, 1]^T, which points in the exact same direction as g while bounding step Euclidean length to tau.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy experiment optimizing a steep narrow valley function with heavy-tailed noise, comparing cosine similarity to true `-grad L` and convergence stability under global norm clipping vs element-wise clipping."
+    },
+    {
+      "id": "ml_14",
+      "stem": "You fit unregularized minimum-norm OLS `beta_hat = np.linalg.pinv(X) @ y` on T = 100 daily return observations with P i.i.d. N(0, 1) noise features and target y ~ N(0, 1). As P approaches T = 100 (the interpolation threshold), what happens to out-of-sample MSE, and why?",
+      "codeSnippet": null,
+      "options": [
+        "Out-of-sample MSE decreases monotonically to 0 at P = 100.",
+        "Out-of-sample MSE spikes sharply toward infinity around P = T because the smallest singular value of X approaches 0 (Marchenko-Pastur edge lambda_- = (1 - sqrt(P/T))^2 -> 0), causing ||X^+||_2 to explode and overfit noise.",
+        "Out-of-sample MSE stays constant at 1.0 for all P <= T.",
+        "OLS becomes underdetermined at P = 50."
+      ],
+      "correctIndex": 1,
+      "explanation": "At P = T (aspect ratio q = P/T = 1), Marchenko-Pastur predicts lambda_- = (1 - sqrt(1))^2 = 0: the sample matrix X becomes nearly singular with a vanishing smallest singular value sigma_min -> 0. Since OLS variance equals sigma_eps^2 * sum_{i=1}^P 1 / sigma_i^2, inverting near-zero singular values amplifies label noise arbitrarily, producing the classic 'double descent' peak at P = T. Adding Ridge penalty lambda > 0 replaces 1/sigma_i with sigma_i / (sigma_i^2 + lambda), completely suppressing the peak.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy double-descent curve simulator fixing T=100 and sweeping P from 10 to 300 using `pinv` vs Ridge `(X.T @ X + lam * I)^(-1) X.T @ y` to reproduce the P=T variance explosion."
+    },
+    {
+      "id": "ml_15",
+      "stem": "A tail-risk classifier predicts crash probability p_i for an event occurring with base rate 1%. Model A outputs p = 0.0001 when a crash occurs (y = 1), while Model B outputs p = 0.01. Why is Log-Loss (cross-entropy) vastly more sensitive than Brier Score or Accuracy for Kelly-sizing risk models?",
+      "codeSnippet": null,
+      "options": [
+        "Accuracy is 99% for a constant 0 predictor, and Brier Score caps the error of p=0 at (1-0)^2 = 1.0, whereas Log-Loss (-ln p) diverges to +infinity as p -> 0—mirroring infinite negative log-wealth (ruin) when mispricing a rare catastrophe.",
+        "Brier Score is not a proper scoring rule.",
+        "Log-Loss ignores calibration and measures only rank ordering (AUC).",
+        "Accuracy penalizes false positives exponentially."
+      ],
+      "correctIndex": 0,
+      "explanation": "Both Brier Score E[(p - y)^2] and Log-Loss E[-y ln(p) - (1-y) ln(1-p)] are strictly proper scoring rules (uniquely minimized in expectation at the true conditional probability). However, Brier Score is bounded in [0, 1]: predicting p=0.0001 vs p=0.01 on a crash changes Brier error only slightly (0.9998 vs 0.9801). Log-Loss explodes (-ln(0.0001) = 9.21 vs -ln(0.01) = 4.61, and +inf at p=0), directly matching the log-utility / Kelly growth penalty of overconfident tail dismissal.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy calibration lab computing Reliability Diagrams, Expected Calibration Error (ECE), Brier Score, and Log-Loss with Platt scaling (`logistic` temperature calibration) on imbalanced synthetic tail events."
+    }
+  ]
+}

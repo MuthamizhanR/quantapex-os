@@ -1,0 +1,51 @@
+{
+  "id": "ml_09_bloomberg_foml",
+  "coreNotesMarkdown": "## Core Mathematical & Microstructure Notes\n\n### 1. Empirical Risk Minimization in Low-SNR Markets\nFinancial return prediction operates in extremely low signal-to-noise ratio regimes ($R^2 \\approx 0.001\\text{--}0.02$). Minimizing unregularized empirical squared error $\\frac{1}{n}\\|Xw - y\\|_2^2$ fits spurious noise correlations whenever feature count $p$ is non-trivial relative to $n$. Regularized ERM adds structural penalty $\\Omega(w)$:\n$$\\hat{w} = \\arg\\min_{w} \\frac{1}{n}\\sum_{i=1}^{n} \\ell(w^T x_i, y_i) + \\lambda\\,\\Omega(w)$$\n\n### 2. Ridge ($L_2$) Spectral Shrinkage vs Lasso ($L_1$) Sparsity\nRidge regression has exact closed form $\\hat{w}_{\\text{ridge}} = (X^T X + \\lambda I)^{-1} X^T y$. Using SVD $X = U \\Sigma V^T$:\n$$\\hat{w}_{\\text{ridge}} = \\sum_{j=1}^{p} \\frac{\\sigma_j}{\\sigma_j^2 + \\lambda} (u_j^T y)\\, v_j$$\nSmall singular directions (collinear noisy alphas) where $\\sigma_j^2 \\ll \\lambda$ are smoothly damped toward zero, stabilizing out-of-sample condition number. Lasso ($\\lambda \\|w\\|_1$) uses coordinate descent / proximal soft-thresholding $S_{\\lambda}(z) = \\text{sign}(z)\\max(|z|-\\lambda, 0)$ to zero weak noisy factors completely.\n\n### 3. Outlier-Robust Huber Loss for Fat-Tailed Returns\nSquared error grows quadratically on $5\\sigma$ news spikes, letting a handful of extreme bars hijack $\\hat{w}$. **Huber loss** is quadratic for small residuals $|r| \\le \\delta$ and linear for tails $|r| > \\delta$:\n$$\\ell_\\delta(r) = \\begin{cases} \\frac{1}{2}r^2 & |r| \\le \\delta \\\\ \\delta\\left(|r| - \\frac{1}{2}\\delta\\right) & |r| > \\delta \\end{cases}$$\nIts derivative is clipped to $[-\\delta, +\\delta]$, bounding the influence function of fat-tailed market outliers while remaining smooth and convex.",
+  "syllabusPoints": [
+    "Analyze Ridge spectral shrinkage via SVD singular values sigma_j / (sigma_j^2 + lambda)",
+    "Implement coordinate/proximal Lasso soft-thresholding for sparse alpha factor selection",
+    "Code convex Huber regression with bounded gradient influence for fat-tailed return spikes",
+    "Compare OOS IC and Sharpe of OLS vs Ridge vs Huber under collinearity and outliers"
+  ],
+  "starterLabTitle": "SVD Ridge Shrinkage vs Robust Huber Regression on Fat-Tailed Alpha",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script\nimport numpy as np\n\n\ndef ridge_closed_form(X: np.ndarray, y: np.ndarray, lam: float) -> np.ndarray:\n    p = X.shape[1]\n    return np.linalg.solve(X.T @ X + lam * np.eye(p), X.T @ y)\n\n\ndef huber_ridge_gd(X: np.ndarray, y: np.ndarray, delta: float, lam: float,\n                   steps: int = 400, lr: float = 0.05) -> np.ndarray:\n    n, p = X.shape\n    w = np.zeros(p)\n    for _ in range(steps):\n        r = X @ w - y\n        # Clipped Huber gradient\n        grad_r = np.where(np.abs(r) <= delta, r, delta * np.sign(r))\n        grad = (X.T @ grad_r) / n + lam * w\n        w -= lr * grad\n    return w\n\n\ndef main() -> None:\n    rng = np.random.default_rng(2026)\n    n_tr, n_te, p = 400, 1000, 20\n    # Collinear factor matrix (condition number >> 1)\n    base = rng.normal(0.0, 1.0, size=(n_tr + n_te, 3))\n    X_all = base @ rng.normal(0.0, 1.0, size=(3, p)) + 0.05 * rng.normal(size=(n_tr + n_te, p))\n    w_true = np.zeros(p)\n    w_true[:3] = [0.15, -0.10, 0.08]\n    y_clean = X_all @ w_true + rng.normal(0.0, 0.25, size=n_tr + n_te)\n\n    # Inject 2% fat-tailed outlier shocks ONLY in training targets\n    y_all = y_clean.copy()\n    outlier_idx = rng.choice(n_tr, size=8, replace=False)\n    y_all[outlier_idx] += rng.choice([-12.0, 12.0], size=8)\n\n    X_tr, y_tr = X_all[:n_tr], y_all[:n_tr]\n    X_te, y_te = X_all[n_tr:], y_clean[n_tr:]  # clean OOS structural target\n\n    w_ols = ridge_closed_form(X_tr, y_tr, lam=1e-9)\n    w_ridge = ridge_closed_form(X_tr, y_tr, lam=25.0)\n    w_huber = huber_ridge_gd(X_tr, y_tr, delta=0.5, lam=0.05)\n\n    for name, w in [(\"OLS\", w_ols), (\"Ridge\", w_ridge), (\"Huber+L2\", w_huber)]:\n        pred = X_te @ w\n        ic = float(np.corrcoef(pred, y_te)[0, 1])\n        mse = float(np.mean((pred - y_te) ** 2))\n        print(f\"{name:10s} | OOS MSE={mse:.4f} | OOS IC={ic:.4f} | ||w||_2={np.linalg.norm(w):.3f}\")\n    assert np.mean((X_te @ w_huber - y_te) ** 2) < np.mean((X_te @ w_ols - y_te) ** 2)\n\n\nif __name__ == \"__main__\":\n    main()\n",
+  "antigravityBuildPrompt": "Implement an institutional cross-sectional alpha regression module in Python 3.12 + NumPy supporting closed-form Ridge (with SVD spectral diagnostics), proximal FISTA Lasso, and IRLS/GD Huber-Ridge loss. Evaluate walk-forward out-of-sample Information Coefficient (IC) and net-of-cost Sharpe across collinear factors with Student-t fat-tailed return noise, with pytest checks verifying convexity and outlier stability.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "In the SVD representation of Ridge regression, how does penalty lambda modify singular direction j with singular value sigma_j?",
+      "options": [
+        "Multiplies weights by sigma_j + lambda",
+        "Scales projection by sigma_j / (sigma_j^2 + lambda), damping small noisy singular directions aggressively",
+        "Sets singular values below lambda strictly to zero",
+        "Inverts the covariance matrix without regularization"
+      ],
+      "correctIndex": 1,
+      "explanation": "Ridge replaces 1/sigma_j in the OLS pseudo-inverse with sigma_j / (sigma_j^2 + lambda), which approaches 0 when sigma_j^2 << lambda."
+    },
+    {
+      "id": "q2",
+      "stem": "Why does Huber loss outperform standard MSE when fitting alpha models to fat-tailed financial returns?",
+      "options": [
+        "Huber loss is non-convex and ignores all negative returns",
+        "Its gradient is bounded in [-delta, +delta] for |r| > delta, preventing rare extreme shocks from dominating parameter updates",
+        "Huber loss requires no hyperparameter tuning",
+        "Huber loss maximizes kurtosis of residuals"
+      ],
+      "correctIndex": 1,
+      "explanation": "MSE gradients grow linearly without bound (r), whereas Huber caps the residual influence at +/-delta while keeping smooth quadratic behavior near zero."
+    },
+    {
+      "id": "q3",
+      "stem": "Which penalty naturally produces exact zero coefficients (feature selection) without arbitrary post-hoc thresholding?",
+      "options": [
+        "L2 Ridge penalty",
+        "L1 Lasso penalty via soft-thresholding",
+        "Frobenius norm squared",
+        "Huber residual penalty"
+      ],
+      "correctIndex": 1,
+      "explanation": "The L1 norm's subdifferential kink at 0 causes the soft-thresholding operator S_lambda(z) to map small coefficients strictly to 0."
+    }
+  ]
+}

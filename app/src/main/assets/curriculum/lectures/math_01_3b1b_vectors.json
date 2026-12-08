@@ -1,0 +1,51 @@
+{
+  "id": "math_01_3b1b_vectors",
+  "coreNotesMarkdown": "## Core Architecture / Derivation: Vector Spaces, Portfolio Weights & Orthogonal Factor Bases\n\nA portfolio of $N$ tradable assets is not an abstract table of tickers—it is a vector $\\mathbf{w} \\in \\mathbb{R}^N$, while realized period returns form a vector $\\mathbf{r} \\in \\mathbb{R}^N$. Linear algebra turns portfolio construction, dollar neutrality, and factor hedging into exact geometry.\n\n### 1. Portfolio Return as an Inner Product\nThe realized return of portfolio $\\mathbf{w}$ is the Euclidean dot product:\n$$R_p = \\mathbf{w}^\\top \\mathbf{r} = \\sum_{i=1}^N w_i r_i = \\|\\mathbf{w}\\|_2 \\|\\mathbf{r}\\|_2 \\cos \\theta.$$\n- **Gross Leverage (L1 norm)**: $\\|\\mathbf{w}\\|_1 = \\sum_{i=1}^N |w_i|$ (capital exposure across longs and shorts).\n- **Dollar Neutrality**: $\\mathbf{w}^\\top \\mathbf{1} = \\sum_{i=1}^N w_i = 0$ — meaning $\\mathbf{w}$ lies inside the $(N-1)$-dimensional hyperplane orthogonal to the all-ones vector $\\mathbf{1}$.\n\n### 2. Basis Decomposition & Factor Neutralization\nGiven an orthogonal basis of risk factor vectors $\\{\\mathbf{b}_1, \\dots, \\mathbf{b}_k\\}$ (e.g., Market, Size, Value, Sector dummies) satisfying $\\mathbf{b}_i^\\top \\mathbf{b}_j = 0$ for $i \\ne j$, any portfolio $\\mathbf{w}$ decomposes cleanly as:\n$$\\mathbf{w} = \\sum_{j=1}^k \\frac{\\mathbf{w}^\\top \\mathbf{b}_j}{\\mathbf{b}_j^\\top \\mathbf{b}_j} \\mathbf{b}_j + \\mathbf{w}_{\\perp}.$$\nHere $\\mathbf{w}_{\\perp}$ is the **factor-neutral residual portfolio**, guaranteed to satisfy $\\mathbf{w}_{\\perp}^\\top \\mathbf{b}_j = 0$ for every basis factor $j$.\n\n### 3. Linear Independence & Redundant Instruments\nIf a set of ETFs and single stocks is **linearly dependent** ($\\sum c_i \\mathbf{v}_i = \\mathbf{0}$ with some $c_i \\ne 0$), an exact replicating portfolio exists—creating either a static arbitrage relationship or a singular covariance matrix if fed naively into an optimizer.",
+  "syllabusPoints": [
+    "Model portfolio weights and asset returns as dual vectors in R^N connected by the Euclidean inner product R_p = w^T r.",
+    "Distinguish L1 gross leverage, L2 concentration norm, and hyperplane neutrality constraints (w^T 1 = 0).",
+    "Decompose any weight vector onto an orthogonal factor basis via Gram-Schmidt projection to extract zero-beta residuals.",
+    "Detect redundant/collinear instruments via linear-independence rank checks before portfolio optimization."
+  ],
+  "starterLabTitle": "Gram-Schmidt Orthogonal Factor Basis & Dollar-Neutral Projector",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script (no external network required)\nimport numpy as np\n\n\ndef gram_schmidt_orthonormal(vectors: np.ndarray, tol: float = 1e-12) -> np.ndarray:\n    \"\"\"Orthonormalize column vectors of shape (N, K), dropping linearly dependent columns.\"\"\"\n    basis: list[np.ndarray] = []\n    for col_idx in range(vectors.shape[1]):\n        v = vectors[:, col_idx].astype(np.float64).copy()\n        for q in basis:\n            v -= np.dot(v, q) * q\n        norm = float(np.linalg.norm(v))\n        if norm > tol:\n            basis.append(v / norm)\n    return np.column_stack(basis) if basis else np.empty((vectors.shape[0], 0), dtype=np.float64)\n\n\ndef neutralize_portfolio(weights: np.ndarray, factor_matrix: np.ndarray) -> np.ndarray:\n    \"\"\"Strip all exposures to the column space of factor_matrix.\"\"\"\n    Q = gram_schmidt_orthonormal(factor_matrix)\n    exposure = Q.T @ weights\n    return weights - Q @ exposure\n\n\nif __name__ == \"__main__\":\n    rng = np.random.default_rng(10)\n    n_assets = 6\n    mkt = np.ones(n_assets)\n    beta_tilt = np.array([-2.0, -1.0, 0.0, 1.0, 2.0, 3.0])\n    redundant = 2.0 * mkt + 0.5 * beta_tilt  # Linearly dependent!\n    factors = np.column_stack([mkt, beta_tilt, redundant])\n\n    Q = gram_schmidt_orthonormal(factors)\n    assert Q.shape == (n_assets, 2), f\"Expected rank 2, got {Q.shape[1]}\"\n    assert np.allclose(Q.T @ Q, np.eye(2), atol=1e-12)\n\n    raw_w = rng.normal(0.0, 0.2, size=n_assets)\n    w_perp = neutralize_portfolio(raw_w, factors)\n    assert abs(float(np.sum(w_perp))) < 1e-12, \"Dollar neutrality violated\"\n    assert abs(float(np.dot(w_perp, beta_tilt))) < 1e-12, \"Beta neutrality violated\"\n\n    returns = np.array([0.01, -0.02, 0.015, 0.005, -0.01, 0.02])\n    print(\"Orthonormal factor basis shape:\", Q.shape)\n    print(\"Neutralized weights:\", np.round(w_perp, 5))\n    print(\"Net dollar exposure:\", f\"{np.sum(w_perp):.2e}\", \"| L1 gross:\", f\"{np.linalg.norm(w_perp, 1):.4f}\")\n    print(\"Portfolio return w_perp^T r:\", f\"{float(w_perp @ returns):.6f}\")\n",
+  "antigravityBuildPrompt": "Build a production-grade Orthogonal Factor Neutralizer in Python 3.12 + NumPy with strict invariants: perform rank-revealing modified Gram-Schmidt (or QR with pivoting) on arbitrary sector/style factor matrices, project target alpha weights onto the orthogonal complement, assert zero net exposure across every factor and L1 gross-leverage scaling.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "Geometrically, what does the dollar-neutral portfolio constraint $\\sum_{i=1}^N w_i = 0$ signify in $\\mathbb{R}^N$?",
+      "options": [
+        "The weight vector $\\mathbf{w}$ has Euclidean length zero.",
+        "The weight vector $\\mathbf{w}$ lies in the $(N-1)$-dimensional hyperplane orthogonal to the all-ones vector $\\mathbf{1}$.",
+        "Every individual weight $w_i$ must equal zero.",
+        "The portfolio variance is identically zero."
+      ],
+      "correctIndex": 1,
+      "explanation": "$\\sum w_i = \\mathbf{w}^\\top \\mathbf{1} = 0$ is literally the orthogonality condition $\\mathbf{w} \\perp \\mathbf{1}$, restricting $\\mathbf{w}$ to the $(N-1)$-dimensional nullspace of $\\mathbf{1}^\\top$."
+    },
+    {
+      "id": "q2",
+      "stem": "If factor column 3 in a risk model equals $2 \\mathbf{f}_1 + 0.5 \\mathbf{f}_2$, what happens during Gram-Schmidt orthogonalization?",
+      "options": [
+        "The projection step diverges to infinity.",
+        "After subtracting projections onto $\\mathbf{q}_1$ and $\\mathbf{q}_2$, the residual vector collapses to $\\mathbf{0}$ (norm below tolerance), revealing rank deficiency.",
+        "The resulting basis becomes non-orthogonal.",
+        "Factor 3 receives unit norm perpendicular to $\\mathbb{R}^N$."
+      ],
+      "correctIndex": 1,
+      "explanation": "A vector inside $\\text{span}(\\mathbf{q}_1, \\mathbf{q}_2)$ equals its own orthogonal projection onto that span, so $\\mathbf{v}_3 - \\sum (\\mathbf{v}_3^\\top \\mathbf{q}_j)\\mathbf{q}_j = \\mathbf{0}$."
+    },
+    {
+      "id": "q3",
+      "stem": "Which norm measures total gross capital deployed across both long and short legs of a portfolio $\\mathbf{w}$?",
+      "options": [
+        "L0 pseudo-norm (number of non-zero positions)",
+        "L1 norm $\\|\\mathbf{w}\\|_1 = \\sum_{i=1}^N |w_i|$",
+        "L2 norm $\\|\\mathbf{w}\\|_2 = \\sqrt{\\sum w_i^2}$",
+        "L-infinity norm $\\max_i |w_i|$"
+      ],
+      "correctIndex": 1,
+      "explanation": "Gross leverage sums absolute long and short notionals: $\\|\\mathbf{w}\\|_1 = \\sum |w_i|$, whereas net exposure is $\\mathbf{1}^\\top \\mathbf{w}$."
+    }
+  ]
+}

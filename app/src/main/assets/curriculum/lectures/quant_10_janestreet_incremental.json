@@ -1,0 +1,51 @@
+{
+  "id": "quant_10_janestreet_incremental",
+  "coreNotesMarkdown": "## Core Mathematical & Microstructure Notes\n\n### 1. The Redundant Recomputation Bottleneck in Multi-Asset Pricing\nSuppose a market-making desk prices $1,000$ ETFs/options from $500$ underlying feeds arranged in a $10,000$-node dependency DAG (microprices $\\to$ basket NAVs $\\to$ implied vol surfaces $\\to$ fair-value quotes). When 1 underlying tick updates, naive full-DAG recomputation wastes $O(|V|)$ work on $99.9\\%$ unchanged nodes—spiking tail latency and losing queue priority.\n\n### 2. Jane Street `Incremental`: Height-Ordered Stabilization & Cutoff\nSelf-adjusting computation evaluates **only the transitive dirty subgraph** affected by changed inputs, in **strict topological height order** so every node computes at most **once** per stabilization cycle (avoiding \"glitch\" diamond-DAG recomputations):\n1. **Mark Dirty:** Input `Var.set(val)` enqueues dependent observers into a min-heap keyed by `node.height`.\n2. **Stabilize:** Pop lowest-height dirty node $u$. Recompute `new_val = u.fn(parents)`.\n3. **Cutoff Pruning:** If `abs(new_val - u.val) <= tol` (e.g., sub-tick change below quote threshold), **do not** mark children dirty! Propagation terminates immediately.\n\n### 3. Complexity Win: $O(\\Delta \\log \\Delta)$ vs $O(|V|)$\nIf only $k \\ll |V|$ downstream nodes change above cutoff tolerance, stabilization runs in $O(k \\log k)$ instead of $O(|V|)$, delivering deterministic microsecond updates across deep cross-asset pricing graphs.",
+  "syllabusPoints": [
+    "Represent pricing trees (microprices -> ETF NAV -> spread edge) as a topological-height DAG",
+    "Eliminate diamond-DAG glitches using a height-keyed min-heap stabilization queue",
+    "Implement value-change cutoff pruning to short-circuit sub-epsilon downstream propagation",
+    "Verify bit-identical outputs between incremental stabilization and full cold recomputation"
+  ],
+  "starterLabTitle": "Jane Street Incremental Computation DAG with Height-Heap & Cutoffs",
+  "starterLabPythonCode": "# Runnable Python 3.12 script (stdlib only)\nimport heapq\nfrom typing import Callable\n\n\nclass Node:\n    __slots__ = (\"name\", \"height\", \"fn\", \"parents\", \"children\", \"value\", \"in_heap\", \"eval_count\")\n\n    def __init__(self, name: str, fn: Callable | None = None, parents: tuple[\"Node\", ...] = (), init_val: float = 0.0):\n        self.name = name\n        self.parents = parents\n        self.children: list[Node] = []\n        self.height = 0 if not parents else 1 + max(p.height for p in parents)\n        self.fn = fn\n        self.value = init_val\n        self.in_heap = False\n        self.eval_count = 0\n        for p in parents:\n            p.children.append(self)\n\n\nclass IncrementalGraph:\n    def __init__(self) -> None:\n        self._heap: list[tuple[int, int, Node]] = []\n        self._seq = 0\n\n    def set_input(self, node: Node, new_val: float, tol: float = 1e-9) -> None:\n        if abs(new_val - node.value) <= tol:\n            return\n        node.value = new_val\n        for ch in node.children:\n            self._enqueue(ch)\n\n    def _enqueue(self, node: Node) -> None:\n        if not node.in_heap:\n            node.in_heap = True\n            self._seq += 1\n            heapq.heappush(self._heap, (node.height, self._seq, node))\n\n    def stabilize(self, tol: float = 1e-6) -> int:\n        recomputed = 0\n        while self._heap:\n            _, _, node = heapq.heappop(self._heap)\n            node.in_heap = False\n            if node.fn is None:\n                continue\n            new_val = node.fn(*(p.value for p in node.parents))\n            node.eval_count += 1\n            recomputed += 1\n            if abs(new_val - node.value) > tol:\n                node.value = new_val\n                for ch in node.children:\n                    self._enqueue(ch)\n        return recomputed\n\n\nif __name__ == \"__main__\":\n    # Diamond DAG: A -> (B, C) -> D -> E; plus an untouched branch X -> Y\n    g = IncrementalGraph()\n    A = Node(\"A\", init_val=100.0)\n    X = Node(\"X\", init_val=50.0)\n    B = Node(\"B\", lambda a: a * 0.6, (A,), 60.0)\n    C = Node(\"C\", lambda a: a * 0.4, (A,), 40.0)\n    D = Node(\"D\", lambda b, c: b + c, (B, C), 100.0)  # Diamond reconvergence\n    E = Node(\"E\", lambda d: round(d, 1), (D,), 100.0)  # Quantized quote cutoff\n    Y = Node(\"Y\", lambda x: x * 2.0, (X,), 100.0)\n\n    # Tiny tick on A: D changes by 0.001, but rounded E stays 100.0 -> cutoff!\n    g.set_input(A, 100.001)\n    n1 = g.stabilize(tol=1e-9)\n    # Diamond node D must evaluate ONLY ONCE per stabilize, and Y must evaluate 0 times!\n    assert D.eval_count == 1 and Y.eval_count == 0\n    assert abs(D.value - 100.001) < 1e-9 and E.value == 100.0\n\n    # Large tick on A: propagates through E\n    g.set_input(A, 102.0)\n    n2 = g.stabilize(tol=1e-9)\n    assert D.eval_count == 2 and E.value == 102.0 and Y.eval_count == 0\n    print(f\"Tick1 evals={n1}, Tick2 evals={n2} | D={D.value:.3f}, E={E.value:.1f}, Y_evals={Y.eval_count}\")\n",
+  "antigravityBuildPrompt": "Build a Jane Street-inspired self-adjusting Incremental DAG library in Python 3.12 supporting topological height-ordered stabilization, diamond-DAG glitch freedom, tolerance cutoffs, and dynamic node bind/rewiring. Apply it to a 200-asset ETF/basket fair-value pricing tree and verify via pytest that every incremental update matches cold full-graph recomputation to 1e-12 while evaluating strictly <5% of nodes per single-ticker tick.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "Why does an Incremental DAG stabilizer process dirty nodes in ascending topological height order using a min-heap?",
+      "options": [
+        "To sort prices ascending",
+        "To prevent diamond-DAG 'glitches' where a downstream node evaluates twice—once on a stale parent and again on an updated parent",
+        "To maximize garbage collection throughput",
+        "Because Python dicts are unordered"
+      ],
+      "correctIndex": 1,
+      "explanation": "Processing height h before h+1 guarantees all parents of a node have finished stabilizing before the node itself evaluates once."
+    },
+    {
+      "id": "q2",
+      "stem": "What role does a cutoff predicate (abs(new - old) <= tol) play in a tick-driven pricing graph?",
+      "options": [
+        "It halts downstream dirty propagation when a sub-tick change does not alter quantized quotes or signals",
+        "It forces all nodes to recompute every tick",
+        "It introduces intentional lookahead",
+        "It deletes leaf nodes"
+      ],
+      "correctIndex": 0,
+      "explanation": "When a node's output change is within cutoff tolerance (e.g. same rounded tick), its children need not be woken up, saving substantial CPU."
+    },
+    {
+      "id": "q3",
+      "stem": "What invariant must an incremental pricing graph satisfy against a naive batch evaluator?",
+      "options": [
+        "Incremental outputs may lag by one tick",
+        "After stabilize(), every reachable node's value must equal a fresh cold evaluation of the full DAG (within cutoff tolerance)",
+        "All nodes must have height <= 2",
+        "Inputs can never decrease"
+      ],
+      "correctIndex": 1,
+      "explanation": "Incremental computation is strictly an optimization: its stabilized state must remain semantically equivalent to full recomputation."
+    }
+  ]
+}

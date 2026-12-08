@@ -1,0 +1,51 @@
+{
+  "id": "quant_05_mit18s096_factors",
+  "coreNotesMarkdown": "## Core Mathematical & Microstructure Notes\n\n### 1. Multi-Factor Linear Return Model\nCross-sectional asset returns $r_t \\in \\mathbb{R}^N$ decompose into $K \\ll N$ systematic factors $f_t \\in \\mathbb{R}^K$ and asset-specific idiosyncratic residuals $\\epsilon_t$:\n$$r_t = B f_t + \\epsilon_t, \\qquad \\Sigma_r = B \\Sigma_f B^T + D$$\nwhere $B \\in \\mathbb{R}^{N \\times K}$ is the factor loading matrix (e.g., market beta, sector dummies, momentum/size style loadings) and $D = \\text{diag}(\\sigma_{\\epsilon, 1}^2, \\dots, \\sigma_{\\epsilon, N}^2)$ is idiosyncratic variance.\n\n### 2. Orthogonal Projection & Pure Alpha Neutralization\nA raw alpha forecast $\\alpha \\in \\mathbb{R}^N$ often carries unintended beta or sector bets. To strip all exposure to factor matrix $B$ ($B^T w = 0$), project $\\alpha$ onto the orthogonal complement of $\\text{col}(B)$:\n$$w_{\\text{neutral}} = (I - B(B^T B)^{-1} B^T)\\,\\alpha = \\alpha - B\\hat{\\gamma}$$\nThis is identical to running an OLS cross-sectional regression $\\alpha \\sim B \\gamma$ and keeping only the residual! When $B$ includes a column of ones $\\mathbf{1}$, neutralization automatically makes the portfolio **dollar-neutral** ($\\mathbf{1}^T w = 0$).\n\n### 3. Statistical Factor Extraction (PCA / SVD)\nWhen factor loadings $B$ are latent rather than fundamental, SVD on standardized trailing returns $R \\in \\mathbb{R}^{T \\times N}$ extracts the top $K$ eigenportfolios (market mode + sector modes). Hedging a portfolio against the top $K$ eigenvectors isolates mean-reverting statistical arbitrage residuals while holding factor risk near zero.",
+  "syllabusPoints": [
+    "Decompose asset covariance into low-rank systematic risk B Sigma_f B^T plus diagonal D",
+    "Apply orthogonal projection (I - B(B^T B)^-1 B^T) to enforce dollar and beta neutrality",
+    "Verify exact zero factor exposure B^T w_neutral = 0 via linear-algebraic invariants",
+    "Extract statistical eigenportfolios via SVD on trailing standardized return matrices"
+  ],
+  "starterLabTitle": "Factor Risk Model & Orthogonal Beta/Sector Alpha Neutralizer",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script\nimport numpy as np\n\n\ndef neutralize_alpha(alpha: np.ndarray, B: np.ndarray, inv_idios: np.ndarray | None = None) -> np.ndarray:\n    \"\"\"\n    Projects alpha orthogonal to factor exposure columns B (N, K).\n    If inv_idios (N,) is provided, performs GLS neutralization minimizing w^T D w\n    subject to B^T w = 0 -> w = D^-1 (alpha - B (B^T D^-1 B)^-1 B^T D^-1 alpha).\n    \"\"\"\n    if inv_idios is None:\n        gamma = np.linalg.lstsq(B, alpha, rcond=None)[0]\n        return alpha - B @ gamma\n    D_inv_B = B * inv_idios[:, None]\n    gram = B.T @ D_inv_B\n    rhs = B.T @ (inv_idios * alpha)\n    gamma = np.linalg.solve(gram, rhs)\n    return inv_idios * (alpha - B @ gamma)\n\n\nif __name__ == \"__main__\":\n    rng = np.random.default_rng(15)\n    N, K, T = 50, 3, 252\n    # Factor 0 = market (all ~1), Factors 1..2 = sector/style loadings\n    B = np.column_stack([\n        np.ones(N),\n        rng.normal(0.0, 1.0, size=N),\n        rng.normal(0.0, 1.0, size=N),\n    ])\n    F = rng.normal(0.0, [0.015, 0.008, 0.008], size=(T, K))\n    eps = rng.normal(0.0, 0.004, size=(T, N))\n    R = F @ B.T + eps\n\n    # Raw alpha contaminated with strong unwanted market/factor tilt\n    true_idio_alpha = rng.normal(0.0, 0.001, size=N)\n    contaminated_alpha = true_idio_alpha + B @ np.array([0.05, -0.03, 0.02])\n\n    w_raw = contaminated_alpha / np.sum(np.abs(contaminated_alpha))\n    w_neut = neutralize_alpha(contaminated_alpha, B)\n    w_neut /= np.sum(np.abs(w_neut))\n\n    factor_exp_raw = np.linalg.norm(B.T @ w_raw)\n    factor_exp_neut = np.linalg.norm(B.T @ w_neut)\n    vol_raw = float(np.std(R @ w_raw))\n    vol_neut = float(np.std(R @ w_neut))\n\n    print(f\"Factor Exposure ||B^T w||: raw={factor_exp_raw:.4f} -> neutral={factor_exp_neut:.2e}\")\n    print(f\"Realized Portfolio Vol:    raw={vol_raw:.5f} -> neutral={vol_neut:.5f}\")\n    assert factor_exp_neut < 1e-12\n    assert vol_neut < vol_raw * 0.5\n",
+  "antigravityBuildPrompt": "Implement a Python 3.12 + NumPy Barra-style Multi-Factor Risk & Alpha Neutralization engine computing factor covariance B Sigma_f B^T + D via cross-sectional regression and SVD eigenportfolios. Support GLS idiosyncratic-variance-weighted factor neutralization subject to B^T w = 0 and dollar-neutrality, with unit tests verifying zero factor exposure and variance reduction.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "What does the orthogonal projection w = (I - B(B^T B)^-1 B^T) alpha guarantee when B contains a column of ones and market betas?",
+      "options": [
+        "w has strictly positive weights",
+        "sum(w) = 0 (dollar neutral) and beta^T w = 0 (zero linear exposure to all columns of B)",
+        "Turnover drops to zero",
+        "All portfolio weights become equal"
+      ],
+      "correctIndex": 1,
+      "explanation": "Projecting orthogonal to col(B) guarantees B^T w = 0, meaning zero inner product with every factor column in B."
+    },
+    {
+      "id": "q2",
+      "stem": "In a statistical factor model r = B f + eps with N=500 stocks and K=5 factors, why is B Sigma_f B^T + D far better conditioned than the 500x500 sample covariance matrix?",
+      "options": [
+        "It estimates only O(NK + K^2) parameters instead of N(N+1)/2, dramatically reducing estimation variance",
+        "D is always zero",
+        "It forces all stocks to have correlation 1",
+        "It avoids needing historical returns"
+      ],
+      "correctIndex": 0,
+      "explanation": "For N=500, full sample covariance has 125,250 free parameters; a 5-factor model reduces parameter count by ~45x and prevents rank deficiency."
+    },
+    {
+      "id": "q3",
+      "stem": "When extracting latent risk factors via SVD on standardized return matrix R (T x N), what does the top right singular vector v_1 typically represent in equities?",
+      "options": [
+        "Idiosyncratic noise",
+        "The broad market mode (roughly equal-weighted market beta portfolio)",
+        "Mean-reversion pairs",
+        "Transaction cost drag"
+      ],
+      "correctIndex": 1,
+      "explanation": "Because equities co-move positively with the broad market, the largest-eigenvalue principal component has nearly uniform same-sign loadings representing market beta."
+    }
+  ]
+}

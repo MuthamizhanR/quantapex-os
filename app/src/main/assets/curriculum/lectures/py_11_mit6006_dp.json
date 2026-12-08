@@ -1,0 +1,51 @@
+{
+  "id": "py_11_mit6006_dp",
+  "coreNotesMarkdown": "## Core Architecture / Derivation: Dynamic Programming & Bellman Optimal Execution\n\nWhenever a sequential decision must balance **immediate cost** against **future state value**—such as slicing a $Q$-share parent order across $T$ discrete intervals (**Almgren-Chriss Optimal Execution**) or **optimal stopping**—Dynamic Programming turns exponential $O(K^T)$ action trees into polynomial **$O(T \\cdot S \\cdot A)$** backward induction.\n\n### 1. Bellman Optimality Equation\nLet $x_t \\in \\{0, \\dots, Q\\}$ be remaining inventory at step $t \\in \\{0, \\dots, T\\}$, and $n_t \\in \\{0, \\dots, x_t\\}$ be shares executed in interval $t$.\nWith temporary impact cost $\\eta n_t^2$ and holding risk penalty $\\lambda \\sigma^2 (x_t - n_t)^2$:\n$$V_t(x_t) = \\min_{0 \\le n_t \\le x_t} \\Big[ \\underbrace{\\eta n_t^2 + \\lambda \\sigma^2 (x_t - n_t)^2}_{\\text{stage cost } c(x_t, n_t)} + V_{t+1}(x_t - n_t) \\Big]$$\nwith terminal boundary condition forcing full liquidation:\n$$V_T(0) = 0, \\qquad V_T(x) = +\\infty \\text{ for } x > 0.$$\n\n### 2. Continuous Analytical Benchmark vs Discrete DP\nIn the continuous-time Almgren-Chriss model with risk aversion $\\kappa = \\sqrt{\\lambda \\sigma^2 / \\eta}$, the optimal remaining trajectory is:\n$$x^*(t) = Q \\frac{\\sinh(\\kappa (T - t))}{\\sinh(\\kappa T)}.$$\n- When $\\lambda \\to 0$ (risk-neutral), $\\kappa \\to 0$ and the schedule becomes **TWAP** (uniform slicing: $n_t = Q/T$).\n- When $\\lambda$ is large (volatility-averse), execution **front-loads** aggressively to shed inventory variance early.\n\n### 3. Why Bottom-Up DP Beats Naive Recursion\nNaive recursive Bellman search recomputes overlapping subproblems $(t, x)$ exponentially often. Bottom-up tabular DP fills a 2D NumPy table `V[t, x]` from $t = T-1$ down to $0$, recovering the exact optimal discrete slice schedule `policy[0, Q]` in deterministic polynomial time.",
+  "syllabusPoints": [
+    "Formulate discrete optimal order-slicing as a finite-horizon Bellman equation with terminal liquidation boundary conditions.",
+    "Compare risk-neutral TWAP schedules against risk-averse Almgren-Chriss front-loaded trajectories via kappa = sqrt(lambda * sigma^2 / eta).",
+    "Implement bottom-up tabular dynamic programming in NumPy to avoid exponential recursion and recover optimal integer slice policies.",
+    "Verify discrete DP trajectories against the analytical hyperbolic-sine (sinh) Almgren-Chriss closed form."
+  ],
+  "starterLabTitle": "Bellman Backward-Induction Optimal Execution Slicer",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script (no external network required)\nimport numpy as np\n\n\ndef bellman_optimal_execution(\n    total_shares: int = 100,\n    horizon: int = 10,\n    eta: float = 0.02,\n    risk_lambda: float = 0.005,\n    sigma: float = 1.0,\n) -> tuple[np.ndarray, np.ndarray, float]:\n    \"\"\"Solve discrete Almgren-Chriss execution via bottom-up Bellman DP.\"\"\"\n    inf = 1e18\n    V = np.full((horizon + 1, total_shares + 1), inf, dtype=np.float64)\n    policy = np.zeros((horizon, total_shares + 1), dtype=np.int64)\n    V[horizon, 0] = 0.0\n\n    risk_coeff = risk_lambda * (sigma ** 2)\n    for t in range(horizon - 1, -1, -1):\n        for x in range(total_shares + 1):\n            n = np.arange(x + 1, dtype=np.int64)\n            rem = x - n\n            stage_cost = eta * (n.astype(np.float64) ** 2) + risk_coeff * (rem.astype(np.float64) ** 2)\n            total_cost = stage_cost + V[t + 1, rem]\n            best_idx = int(np.argmin(total_cost))\n            V[t, x] = total_cost[best_idx]\n            policy[t, x] = n[best_idx]\n\n    # Forward rollout of optimal slice schedule from x_0 = total_shares\n    slices = np.zeros(horizon, dtype=np.int64)\n    rem_inv = total_shares\n    for t in range(horizon):\n        trade = policy[t, rem_inv]\n        slices[t] = trade\n        rem_inv -= int(trade)\n\n    assert rem_inv == 0, f\"Terminal liquidation violated: rem={rem_inv}\"\n    return slices, V, float(V[0, total_shares])\n\n\nif __name__ == \"__main__\":\n    twap_slices, _, twap_cost = bellman_optimal_execution(100, 10, eta=0.02, risk_lambda=0.0)\n    risk_slices, _, risk_cost = bellman_optimal_execution(100, 10, eta=0.02, risk_lambda=0.005)\n    print(\"Risk-neutral (TWAP) slices:\", twap_slices.tolist(), f\"Cost={twap_cost:.2f}\")\n    print(\"Risk-averse (AC)    slices:\", risk_slices.tolist(), f\"Cost={risk_cost:.2f}\")\n    assert np.all(twap_slices == 10), \"Zero risk aversion must recover uniform TWAP\"\n    assert risk_slices[0] > risk_slices[-1], \"Positive risk aversion must front-load execution\"\n",
+  "antigravityBuildPrompt": "Build a production-grade Bellman Optimal Execution Engine in Python 3.12 + NumPy with strict invariants: solve discrete inventory-constrained liquidation schedules with quadratic temporary impact, linear permanent impact, and minimum-lot constraints; cross-validate against the closed-form continuous Almgren-Chriss `sinh` trajectory; and assert exact share conservation.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "In the discrete Almgren-Chriss Bellman equation, what happens to the optimal execution schedule as inventory risk aversion $\\lambda \\to 0$?",
+      "options": [
+        "The entire parent order executes immediately in interval $t = 0$.",
+        "The schedule converges to uniform TWAP slicing ($n_t = Q / T$) because convex quadratic impact $\\sum \\eta n_t^2$ is minimized when all $n_t$ are equal.",
+        "The algorithm holds all inventory until $t = T - 1$.",
+        "Execution size oscillates between $0$ and $Q$."
+      ],
+      "correctIndex": 1,
+      "explanation": "By Jensen's inequality / Cauchy-Schwarz, minimizing $\\sum_{t=0}^{T-1} \\eta n_t^2$ subject to $\\sum n_t = Q$ sets every slice equal to $Q / T$ (TWAP)."
+    },
+    {
+      "id": "q2",
+      "stem": "Why does bottom-up DP compute $V_t(x)$ starting from $t = T$ backward to $t = 0$?",
+      "options": [
+        "Python loops run faster when counting backward.",
+        "The optimal choice at time $t$ depends on the already-solved optimal cost-to-go $V_{t+1}(x_t - n_t)$ at $t + 1$, forming a DAG in reverse time.",
+        "Terminal inventory $V_T(0)$ is unknown until $t = 0$ is solved.",
+        "Forward recursion cannot handle integer share counts."
+      ],
+      "correctIndex": 1,
+      "explanation": "In finite-horizon optimal control, the boundary condition is fixed at maturity $T$ ($V_T(0)=0, V_T(x>0)=\\infty$). Solving backward guarantees $V_{t+1}$ is fully tabulated before computing $V_t$."
+    },
+    {
+      "id": "q3",
+      "stem": "What is the time complexity of filling the Bellman value table $V[t, x]$ for $T$ time steps and $Q$ total inventory units when action $n_t \\in \\{0, \\dots, x\\}$?",
+      "options": [
+        "$O(2^T)$",
+        "$O(T \\cdot Q^2)$",
+        "$O(T + Q)$",
+        "$O(Q!)$"
+      ],
+      "correctIndex": 1,
+      "explanation": "For each of the $T$ steps and each state $x \\in \\{0, \\dots, Q\\}$, evaluating $x + 1$ actions takes $\\sum_{x=0}^Q (x+1) = O(Q^2)$ operations per step, giving $O(T \\cdot Q^2)$ total."
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "id": "ml_05_karpathy_backprop_ninja",
+  "coreNotesMarkdown": "## Core Mathematical & Microstructure Notes\n\n### 1. Vector-Jacobian Products (VJPs) Without Autograd\nRelying blindly on autograd masks subtle shape, broadcasting, and numerical stability bugs. Manually deriving VJPs for tensor op $Y = f(X)$ means finding $dX$ given upstream $dY = \\frac{\\partial \\mathcal{L}}{\\partial Y}$ without materializing full $O(N^2)$ Jacobian matrices.\n\n### 2. Broadcasting Rule in Reverse\nWhenever a forward op broadcasts a tensor along an axis (e.g., adding bias $b \\in \\mathbb{R}^{1 \\times D}$ to $Z \\in \\mathbb{R}^{N \\times D}$), the backward pass **sums** upstream gradients along every broadcasted axis:\n$$db = \\sum_{n=1}^{N} dZ_{n,:}$$\nA shape mismatch bug in `sum(axis=..., keepdims=True)` silently corrupts gradients if not checked against finite differences.\n\n### 3. Exact Analytical LayerNorm / BatchNorm Backward Pass\nLet $\\mu = \\frac{1}{D}\\sum_j x_j$, $\\sigma^2 = \\frac{1}{D}\\sum_j (x_j - \\mu)^2$, $r = (\\sigma^2 + \\epsilon)^{-1/2}$, $\\hat{x}_j = r(x_j - \\mu)$, and $y_j = \\gamma_j \\hat{x}_j + \\beta_j$.\nDifferentiating through both $\\mu(x)$ and $\\sigma^2(x)$ yields the exact fused single-line VJP:\n$$d\\hat{x} = dY \\odot \\gamma$$\n$$dx = \\frac{r}{D} \\left( D\\, d\\hat{x} - \\sum_{j=1}^D d\\hat{x}_j - \\hat{x} \\sum_{j=1}^D (d\\hat{x}_j \\cdot \\hat{x}_j) \\right)$$\nNotice the two correction terms: subtracting the mean of $d\\hat{x}$ removes sensitivity along the constant vector $\\mathbf{1}$, and subtracting $\\hat{x}\\langle d\\hat{x}, \\hat{x}\\rangle / D$ removes radial scaling sensitivity along $\\hat{x}$, projecting $d\\hat{x}$ orthogonally onto the hypersphere tangent plane!\n\n### 4. Fused Cross-Entropy Stability\nComputing `dprobs` and backpropagating through `log` and `exp` separately introduces $1/p_y$ division blowup when $p_y \\to 0$. Fusing softmax + NLL directly uses $dZ = \\frac{1}{N}(P - Y_{\\text{onehot}})$, which is bounded in $[-1/N, 1/N]$ everywhere.",
+  "syllabusPoints": [
+    "Derive analytical VJPs for matrix multiplication, bias broadcasting, and tensor reshapes",
+    "Derive the closed-form 3-term BatchNorm/LayerNorm backward pass via orthogonal projection",
+    "Implement fused softmax-cross-entropy backward avoiding 1/p numerical blowup",
+    "Verify every manual layer Jacobian to < 1e-8 error via centered finite differences"
+  ],
+  "starterLabTitle": "Backprop Ninja: Manual Analytical LayerNorm + Fused Cross-Entropy VJPs",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script\nimport numpy as np\n\n\ndef layernorm_forward_backward(x: np.ndarray, gamma: np.ndarray, beta: np.ndarray,\n                               dy: np.ndarray, eps: float = 1e-5):\n    N, D = x.shape\n    mu = np.mean(x, axis=1, keepdims=True)\n    xmu = x - mu\n    var = np.mean(xmu * xmu, axis=1, keepdims=True)\n    inv_std = 1.0 / np.sqrt(var + eps)\n    xhat = xmu * inv_std\n    y = gamma * xhat + beta\n\n    # Exact analytical VJP\n    dbeta = np.sum(dy, axis=0)\n    dgamma = np.sum(dy * xhat, axis=0)\n    dxhat = dy * gamma\n    sum_dxhat = np.sum(dxhat, axis=1, keepdims=True)\n    sum_dxhat_xhat = np.sum(dxhat * xhat, axis=1, keepdims=True)\n    dx = (inv_std / D) * (D * dxhat - sum_dxhat - xhat * sum_dxhat_xhat)\n    return y, dx, dgamma, dbeta\n\n\ndef eval_scalar_loss(x: np.ndarray, gamma: np.ndarray, beta: np.ndarray,\n                     w_probe: np.ndarray) -> float:\n    mu = np.mean(x, axis=1, keepdims=True)\n    var = np.mean((x - mu) ** 2, axis=1, keepdims=True)\n    xhat = (x - mu) / np.sqrt(var + 1e-5)\n    y = gamma * xhat + beta\n    return float(np.sum(y * w_probe))\n\n\nif __name__ == \"__main__\":\n    rng = np.random.default_rng(99)\n    N, D = 8, 12\n    x = rng.normal(0.3, 1.7, size=(N, D))\n    gamma = rng.normal(1.0, 0.2, size=(D,))\n    beta = rng.normal(0.0, 0.2, size=(D,))\n    w_probe = rng.normal(0.0, 1.0, size=(N, D))\n\n    _, dx, dgamma, dbeta = layernorm_forward_backward(x, gamma, beta, w_probe)\n\n    # Centered finite-difference check on x, gamma, beta\n    h = 1e-6\n    num_dx = np.zeros_like(x)\n    for i in range(N):\n        for j in range(D):\n            x_plus = x.copy(); x_plus[i, j] += h\n            x_minus = x.copy(); x_minus[i, j] -= h\n            num_dx[i, j] = (eval_scalar_loss(x_plus, gamma, beta, w_probe) -\n                            eval_scalar_loss(x_minus, gamma, beta, w_probe)) / (2.0 * h)\n\n    max_err = float(np.max(np.abs(dx - num_dx)))\n    print(f\"LayerNorm analytical vs finite-diff max |dx_err|: {max_err:.3e}\")\n    assert max_err < 1e-8\n",
+  "antigravityBuildPrompt": "Implement a zero-autograd NumPy neural network module (`Linear`, `LayerNorm`, `GELU`, `FusedCrossEntropy`) where every forward and backward VJP is derived and coded manually. Include a Jacobian verification harness comparing every parameter and input gradient against centered finite differences (tolerance < 1e-8) and benchmark training speed against finite-difference baselines.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "When forward propagation adds a bias b of shape (D,) to activations Z of shape (N, D), what is the exact backward gradient db?",
+      "options": [
+        "np.mean(dZ, axis=0)",
+        "np.sum(dZ, axis=0)",
+        "np.sum(dZ, axis=1)",
+        "dZ[0, :]"
+      ],
+      "correctIndex": 1,
+      "explanation": "Broadcasting repeats b across all N rows; by the multivariable chain rule, gradients along broadcasted dimensions must be summed (not averaged) over axis=0."
+    },
+    {
+      "id": "q2",
+      "stem": "Why is fused softmax-cross-entropy backward dZ = (P - Y_onehot)/N numerically superior to differentiating -log(softmax(Z)) step by step?",
+      "options": [
+        "It avoids dividing by p_y, which causes NaN/Inf overflow when p_y approaches 0",
+        "It removes the need to compute exp(Z)",
+        "It turns cross-entropy into MSE",
+        "It skips computing the normalizing partition sum"
+      ],
+      "correctIndex": 0,
+      "explanation": "Separate NLL backward computes -1/p_y, which diverges for confident misclassifications; in the fused expression, p_y cancels cleanly with the softmax Jacobian."
+    },
+    {
+      "id": "q3",
+      "stem": "Geometrically, what do the two subtraction terms in the LayerNorm VJP (D*dxhat - sum(dxhat) - xhat*sum(dxhat*xhat)) perform?",
+      "options": [
+        "L1 sparsity thresholding",
+        "Orthogonal projection removing components along the constant vector 1 and radial vector xhat",
+        "Second-order Hessian preconditioning",
+        "Dropout masking"
+      ],
+      "correctIndex": 1,
+      "explanation": "Because LayerNorm is invariant to uniform shifts (+c*1) and positive scaling (*alpha), any gradient component parallel to 1 or xhat produces zero change in xhat and is projected out."
+    }
+  ]
+}

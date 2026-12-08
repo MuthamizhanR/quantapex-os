@@ -1,0 +1,51 @@
+{
+  "id": "quant_07_mit18s096_ito",
+  "coreNotesMarkdown": "## Core Mathematical & Microstructure Notes\n\n### 1. Brownian Motion & Non-Zero Quadratic Variation\nStandard Brownian motion $W_t$ has continuous paths that are **nowhere differentiable**, with independent Gaussian increments $W_{t+\\Delta} - W_t \\sim \\mathcal{N}(0, \\Delta)$. Unlike smooth deterministic functions (whose quadratic variation is $0$), the sum of squared increments over $[0, T]$ converges in $L^2$ to $T$:\n$$[W, W]_T = \\lim_{\\|\\Pi\\| \\to 0} \\sum_{i} (W_{t_{i+1}} - W_{t_i})^2 = T \\quad \\Longleftrightarrow \\quad (dW_t)^2 = dt$$\nwhile $(dt)^2 = 0$ and $dt\\,dW_t = 0$.\n\n### 2. Ito's Lemma Derivation\nExpanding $f(t, X_t)$ to second order where $dX_t = \\mu_t dt + \\sigma_t dW_t$ and keeping all $O(dt)$ terms (including $\\frac{1}{2}\\partial_{xx}f \\cdot (dX_t)^2 = \\frac{1}{2}\\sigma_t^2 \\partial_{xx}f\\, dt$):\n$$df(t, X_t) = \\left(\\frac{\\partial f}{\\partial t} + \\mu_t \\frac{\\partial f}{\\partial x} + \\frac{1}{2}\\sigma_t^2 \\frac{\\partial^2 f}{\\partial x^2}\\right) dt + \\sigma_t \\frac{\\partial f}{\\partial x}\\, dW_t$$\n\n### 3. Geometric Brownian Motion & Volatility Drag ($-\\frac{1}{2}\\sigma^2$)\nFor $dS_t = \\mu S_t dt + \\sigma S_t dW_t$, applying Ito's Lemma to $f(S) = \\ln S$ ($f' = 1/S$, $f'' = -1/S^2$) gives:\n$$d(\\ln S_t) = \\left(\\mu - \\frac{1}{2}\\sigma^2\\right) dt + \\sigma\\, dW_t$$\nThus $\\mathbb{E}[S_T] = S_0 e^{\\mu T}$, whereas the **median / typical compound growth rate** is $\\mu - \\frac{1}{2}\\sigma^2$! Even a zero-mean or slightly positive arithmetic-drift asset ($0 < \\mu < \\frac{1}{2}\\sigma^2$) decays toward $0$ almost surely over long horizons. For levered fraction $f$, growth is $g(f) = f\\mu - \\frac{1}{2}f^2\\sigma^2$, peaking at Kelly $f^* = \\mu / \\sigma^2$ and turning negative for $f > 2 f^*$. ",
+  "syllabusPoints": [
+    "Verify Brownian quadratic variation sum((Delta W)^2) -> T numerically across step refinements",
+    "Derive Ito's Lemma from Taylor expansion using (dW_t)^2 = dt",
+    "Solve exact GBM log-price dynamics and explain the -0.5*sigma^2 volatility drag term",
+    "Connect Ito's -0.5*(f*sigma)^2 drag directly to continuous-time Kelly leverage collapse"
+  ],
+  "starterLabTitle": "Brownian Quadratic Variation & Ito Volatility Drag Monte Carlo",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script\nimport numpy as np\n\n\ndef main() -> None:\n    rng = np.random.default_rng(18)\n    T = 1.0\n    # 1. Verify quadratic variation [W, W]_T -> T as dt shrinks\n    qvs = []\n    for steps in [100, 1000, 10000]:\n        dt = T / steps\n        dW = rng.normal(0.0, np.sqrt(dt), size=(500, steps))\n        qv_mean = float(np.mean(np.sum(dW * dW, axis=1)))\n        qv_std = float(np.std(np.sum(dW * dW, axis=1)))\n        qvs.append((steps, qv_mean, qv_std))\n        print(f\"steps={steps:5d} | E[sum dW^2]={qv_mean:.4f} | std={qv_std:.4f}\")\n    assert qvs[-1][2] < qvs[0][2] * 0.15\n\n    # 2. Demonstrate Ito volatility drag: arithmetic drift +8%, vol 50% -> negative log growth!\n    mu, sigma = 0.08, 0.50\n    n_paths, n_steps = 4000, 2520  # 10 years\n    dt = 1.0 / 252.0\n    dW = rng.normal(0.0, np.sqrt(dt), size=(n_paths, n_steps))\n    log_ret = (mu - 0.5 * sigma * sigma) * dt + sigma * dW\n    terminal_S = np.exp(np.sum(log_ret, axis=1))\n\n    mean_S = float(np.mean(terminal_S))\n    median_S = float(np.median(terminal_S))\n    expected_mean = float(np.exp(mu * 10.0))\n    expected_median = float(np.exp((mu - 0.5 * sigma * sigma) * 10.0))\n    print(f\"10Y GBM (mu=8%, sig=50%): E[S]={mean_S:.3f} (theory {expected_mean:.3f}) | \"\n          f\"Median[S]={median_S:.3f} (theory {expected_median:.3f})\")\n    assert median_S < 1.0 < mean_S  # Skewed: typical path loses money despite +8% drift!\n\n\nif __name__ == \"__main__\":\n    main()\n",
+  "antigravityBuildPrompt": "Implement a Python 3.12 + NumPy Ito Stochastic Calculus lab simulating exact GBM paths, Euler-Maruyama vs Milstein discretization convergence, empirical quadratic variation convergence, and levered Kelly wealth curves g(f) = f*mu - 0.5*f^2*sigma^2. Include unit tests verifying strong/weak convergence orders and exact theoretical vs empirical median wealth under volatility drag.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "Why does an extra 0.5 * sigma^2 * f_xx term appear in Ito's Lemma compared to ordinary deterministic calculus?",
+      "options": [
+        "Because Brownian paths have non-zero quadratic variation (dW_t)^2 = dt at order O(dt)",
+        "Because drift mu_t is always negative",
+        "Because Euler integration uses a forward difference",
+        "Because dW_t is differentiable everywhere"
+      ],
+      "correctIndex": 0,
+      "explanation": "Since dW_t scales as sqrt(dt), the second-order Taylor term 0.5 * f_xx * (sigma dW_t)^2 is O(dt) rather than O(dt^2) and survives in the limit."
+    },
+    {
+      "id": "q2",
+      "stem": "An asset has continuous arithmetic drift mu = +6% and annual volatility sigma = 40%. What is its long-run geometric compound growth rate?",
+      "options": [
+        "+6.0% per year",
+        "-2.0% per year (= 0.06 - 0.5 * 0.40^2)",
+        "+14.0% per year",
+        "0.0% per year"
+      ],
+      "correctIndex": 1,
+      "explanation": "By Ito's Lemma, d(ln S) = (mu - 0.5*sigma^2)dt + sigma dW = (0.06 - 0.08)dt + ... = -2% per year, causing the median path to decay."
+    },
+    {
+      "id": "q3",
+      "stem": "In continuous-time Kelly leverage f* = mu / sigma^2, what happens if a trader applies 2.5 * f* leverage?",
+      "options": [
+        "Compound growth increases by 2.5x",
+        "Compound growth becomes strictly negative because g(f) = f*mu - 0.5*f^2*sigma^2 < 0 for all f > 2*f*",
+        "Drawdowns vanish",
+        "Volatility drag cancels out"
+      ],
+      "correctIndex": 1,
+      "explanation": "Substituting f = 2.5*(mu/sigma^2) yields g = (2.5 - 0.5*6.25)*(mu^2/sigma^2) = -0.625*(mu^2/sigma^2) < 0, guaranteeing eventual ruin."
+    }
+  ]
+}

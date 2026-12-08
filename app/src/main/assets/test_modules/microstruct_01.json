@@ -1,0 +1,220 @@
+{
+  "moduleId": "microstruct_01",
+  "version": 1,
+  "title": "Limit Order Book Microstructure, Adverse Selection & Ergodic Kelly",
+  "category": "TRACK_QUANT",
+  "difficulty": "PROP DESK / HFT",
+  "questionCount": 15,
+  "questions": [
+    {
+      "id": "ms_01",
+      "stem": "An L1 order book snapshot shows Best Bid B = 100.00 with size V_b = 900 shares, and Best Ask A = 100.10 with size V_a = 100 shares. What are the Midprice P_mid, Queue Imbalance I = (V_b - V_a)/(V_b + V_a), and the Volume-Weighted Microprice P_micro?",
+      "codeSnippet": "B, V_b = 100.00, 900\nA, V_a = 100.10, 100",
+      "options": [
+        "P_mid = 100.05, I = +0.80, P_micro = 100.01",
+        "P_mid = 100.05, I = +0.80, P_micro = 100.09",
+        "P_mid = 100.05, I = -0.80, P_micro = 100.09",
+        "P_mid = 100.09, I = +0.80, P_micro = 100.05"
+      ],
+      "correctIndex": 1,
+      "explanation": "Simple Midprice is (100.00 + 100.10)/2 = 100.05, and Queue Imbalance is I = (900 - 100)/(900 + 100) = +0.80. Microprice weights each price by the OPPOSITE side's volume: P_micro = (B * V_a + A * V_b) / (V_b + V_a) = (100.00 * 100 + 100.10 * 900) / 1000 = 100.09. Equivalently, P_micro = P_mid + (spread / 2) * I = 100.05 + 0.05 * 0.80 = 100.09. Weighting B by V_b (giving 100.01) is the classic sign-inversion bug—with only 100 shares on the ask vs 900 on the bid, the ask queue is far more likely to deplete first, pulling fair value upward toward 100.10.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy L1 tick replay script computing Queue Imbalance, Microprice, and Stoikov's Markov-chain multi-tick Microprice adjustment across spread states."
+    },
+    {
+      "id": "ms_02",
+      "stem": "Using the Cont-Kukanov-Stoikov (2014) Order Flow Imbalance definition OFI_t = dW_t - dV_t, suppose at t-1: Bid B_{t-1} = 100.00 (q^b = 500), Ask A_{t-1} = 100.05 (q^a = 400). At time t: Bid steps UP to B_t = 100.01 (q^b = 300), while Ask stays A_t = 100.05 and drops to q^a = 150. What is OFI_t?",
+      "codeSnippet": null,
+      "options": [
+        "-50",
+        "+50",
+        "+550",
+        "+150"
+      ],
+      "correctIndex": 2,
+      "explanation": "By Cont-Kukanov-Stoikov: for the bid side, if B_t > B_{t-1} then dW_t = +q^b_t (the entire new top bid size = +300), if B_t == B_{t-1} then dW_t = q^b_t - q^b_{t-1}, and if B_t < B_{t-1} then dW_t = -q^b_{t-1}. Symmetrically for the ask side, if A_t > A_{t-1} then dV_t = -q^a_{t-1}, if A_t == A_{t-1} then dV_t = q^a_t - q^a_{t-1}, and if A_t < A_{t-1} then dV_t = +q^a_t. Here B_t > B_{t-1} gives dW_t = +300, and A_t == A_{t-1} gives dV_t = 150 - 400 = -250. Thus OFI_t = dW_t - dV_t = 300 - (-250) = +550 shares of net buying pressure.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy OFI feature engine from raw L1 quote updates and run OLS regression of contemporaneous midprice changes dP_t on OFI_t to estimate empirical price-impact slope."
+    },
+    {
+      "id": "ms_03",
+      "stem": "In the single-period Kyle (1985) batch auction model, fundamental asset value has variance Sigma_0 = 4.0 and uninformed noise order flow has standard deviation sigma_u = 100 shares. What are the market maker's price impact parameter Kyle's lambda = sqrt(Sigma_0) / (2 * sigma_u) and the informed trader's aggressiveness beta = sigma_u / sqrt(Sigma_0)?",
+      "codeSnippet": null,
+      "options": [
+        "lambda = 0.01 price units/share, beta = 50 shares/unit mispricing",
+        "lambda = 0.02 price units/share, beta = 25 shares/unit mispricing",
+        "lambda = 0.04 price units/share, beta = 100 shares/unit mispricing",
+        "lambda = 0.005 price units/share, beta = 200 shares/unit mispricing"
+      ],
+      "correctIndex": 0,
+      "explanation": "Fundamental standard deviation is sqrt(Sigma_0) = sqrt(4.0) = 2.0. In Kyle's linear Nash equilibrium, the informed trader submits order x = beta * (v - p_0) with beta = sigma_u / sqrt(Sigma_0) = 100 / 2.0 = 50, and the risk-neutral competitive market maker sets clearing price p = p_0 + lambda * (x + u) with lambda = sqrt(Sigma_0) / (2 * sigma_u) = 2.0 / 200 = 0.01. Notice lambda * beta = 0.50: exactly half of the informed trader's private information variance (Sigma_0 / 2 = 2.0) is impounded into price.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy simulation of multi-step dynamic Kyle (1985) auctions solving the backward Riccati recursion for lambda_n, beta_n, and remaining residual variance Sigma_n."
+    },
+    {
+      "id": "ms_04",
+      "stem": "In a Glosten-Milgrom (1985) market, an asset's true value is V in {99, 101} with equal prior probability 0.50 (fair value 100). A fraction alpha = 0.40 of arriving market orders are informed (always buy if V=101, sell if V=99), and 1 - alpha = 0.60 are uninformed noise (50% buy, 50% sell). What are the competitive zero-profit Ask A, Bid B, and spread A - B on the first trade?",
+      "codeSnippet": null,
+      "options": [
+        "Ask = 100.20, Bid = 99.80, Spread = 0.40",
+        "Ask = 100.40, Bid = 99.60, Spread = 0.80",
+        "Ask = 100.70, Bid = 99.30, Spread = 1.40",
+        "Ask = 100.50, Bid = 99.50, Spread = 1.00"
+      ],
+      "correctIndex": 1,
+      "explanation": "Zero expected profit requires Ask A = E[V | Buy] and Bid B = E[V | Sell]. Given V = 101, a Buy arrives with probability alpha + 0.5*(1 - alpha) = 0.40 + 0.30 = 0.70. Given V = 99, a Buy arrives only from noise traders with probability 0.5*(1 - alpha) = 0.30. With equal priors (0.5, 0.5), Bayes' rule gives P(V=101 | Buy) = 0.70 / (0.70 + 0.30) = 0.70, and P(V=99 | Buy) = 0.30. Therefore Ask A = 0.70*101 + 0.30*99 = 100.40. Symmetrically Bid B = 99.60, yielding spread A - B = 0.80 = alpha * (V_H - V_L).",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 Glosten-Milgrom order-book simulator with Bayesian posterior updates after every Buy/Sell arrival, verifying martingale property of midquotes and spread convergence as V is discovered."
+    },
+    {
+      "id": "ms_05",
+      "stem": "In the Avellaneda-Stoikov (2008) market-making model, current midprice is s = 100.00, your inventory is q = +10 (long), risk aversion is gamma = 0.10, price variance is sigma^2 = 0.04, and remaining horizon is (T - t) = 1.0. What is your indifference reservation price r(s, q, t), and how does it skew your optimal quotes?",
+      "codeSnippet": "# Reservation price: r = s - q * gamma * sigma**2 * (T - t)",
+      "options": [
+        "r = 100.04; both bid and ask shift upward to attract buyers.",
+        "r = 99.96; both bid and ask shift downward by 0.04 around r (keeping spread symmetric around r, skewing ask closer to mid to shed long inventory).",
+        "r = 99.60; bid widens while ask stays pinned at 100.00.",
+        "r = 100.00; only quote sizes change, not prices."
+      ],
+      "correctIndex": 1,
+      "explanation": "Plugging into r(s, q, t) = s - q * gamma * sigma^2 * (T - t) gives r = 100.00 - 10 * 0.10 * 0.04 * 1.0 = 100.00 - 0.04 = 99.96. Because you are long q = +10, holding inventory exposes you to symmetric variance risk, making you value the asset 4 cents below mid. Your optimal quotes are bid = r - delta/2 and ask = r + delta/2: shifting BOTH quotes down by 4 cents places your ask closer to current mid (increasing sell fill probability) and pushes your bid further below mid (discouraging adding more long inventory).",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy Avellaneda-Stoikov market-making simulator with Poisson order-arrival intensity lambda(delta) = A * exp(-k * delta), comparing PnL Sharpe and inventory variance against a naive symmetric quoter."
+    },
+    {
+      "id": "ms_06",
+      "stem": "Under Roll's (1984) implicit spread model, trade prices satisfy p_t = m_t + c * q_t, where m_t is an efficient random-walk midprice and q_t in {-1, +1} are i.i.d. 50/50 trade signs uncorrelated with dm_t. If empirical lag-1 autocovariance is Cov(dp_t, dp_{t-1}) = -0.0025, what is Roll's implied effective bid-ask spread S = 2c?",
+      "codeSnippet": null,
+      "options": [
+        "0.05",
+        "0.10",
+        "0.005",
+        "0.25"
+      ],
+      "correctIndex": 1,
+      "explanation": "Take first differences: dp_t = dm_t + c*(q_t - q_{t-1}) and dp_{t-1} = dm_{t-1} + c*(q_{t-1} - q_{t-2}). Since dm_t is independent white noise and q_t has E[q_t^2] = 1 with E[q_t q_s] = 0 for t != s, the sole non-zero cross-term in Cov(dp_t, dp_{t-1}) is c^2 * E[(-q_{t-1})(q_{t-1})] = -c^2. Given -c^2 = -0.0025, half-spread c = sqrt(0.0025) = 0.05, so full effective spread S = 2c = 0.10. Note: in real markets with positive order-flow autocorrelation (parent order splitting), Cov(dp_t, dp_{t-1}) can turn positive, causing Roll's sqrt(-Cov) to fail.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy Roll spread estimator tested on simulated bid-ask bounce trades under both i.i.d. trade signs and persistent AR(1) metaorder splitting."
+    },
+    {
+      "id": "ms_07",
+      "stem": "In the Almgren-Chriss (2001) optimal execution framework minimizing E[IS] + lambda * Var(IS) over horizon T with temporary impact eta and volatility sigma, how does the optimal liquidation trajectory x(t) behave as risk aversion lambda increases from 0 toward infinity?",
+      "codeSnippet": null,
+      "options": [
+        "lambda = 0 gives uniform TWAP; increasing lambda > 0 front-loads execution exponentially with urgency kappa = sqrt(lambda * sigma^2 / eta) to cut variance exposure.",
+        "lambda = 0 executes 100% at t = 0; increasing lambda > 0 shifts execution toward the close (back-loading).",
+        "Optimal trajectory is invariant to lambda because permanent impact depends only on total volume X.",
+        "Increasing lambda > 0 adds periodic pauses around mid-day."
+      ],
+      "correctIndex": 0,
+      "explanation": "Linear permanent impact contributes a fixed cost independent of trading schedule (by telescoping sum). Temporary impact contributes eta * sum (n_k^2 / tau) (minimized by constant rate TWAP when lambda = 0). Risk penalty contributes lambda * sigma^2 * sum (x_k^2 * tau), penalizing unexecuted inventory held over time. Solving the Euler-Lagrange equation yields x(t) = X * sinh(kappa*(T - t)) / sinh(kappa*T) with kappa = sqrt(lambda * sigma^2 / eta): larger lambda front-loads selling aggressively early so residual inventory risk drops rapidly.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy Almgren-Chriss efficient frontier solver plotting optimal trade trajectories x(t) and E[IS] vs Std(IS) curves across risk-aversion values lambda."
+    },
+    {
+      "id": "ms_08",
+      "stem": "Under the institutional Square-Root Law of metaorder market impact, expected slippage scales as dP / P ≈ Y * sigma_D * sqrt(Q / V_D), where sigma_D is daily volatility and V_D is daily volume. If an execution desk increases a metaorder from 1% of ADV to 4% of ADV (4x larger quantity) on a stock with sigma_D = 2.0% and Y = 0.70, how does expected impact change?",
+      "codeSnippet": null,
+      "options": [
+        "Quadruples from 14 bps to 56 bps (linear impact).",
+        "Doubles from 14 bps to 28 bps (concave square-root scaling).",
+        "Increases by 4x only if executed via TWAP, 1x via VWAP.",
+        "Remains fixed at 14 bps."
+      ],
+      "correctIndex": 1,
+      "explanation": "At Q / V_D = 0.01 (1% ADV): dP/P = 0.70 * 0.02 * sqrt(0.01) = 0.70 * 0.02 * 0.10 = 0.0014 = 14 bps. At Q / V_D = 0.04 (4% ADV, 4x larger): sqrt(0.04) = 0.20, so dP/P = 0.70 * 0.02 * 0.20 = 0.0028 = 28 bps. Because metaorder impact is concave in Q (exponent ~0.5 rather than 1.0, driven by latent order book liquidity replenishment and strategic order-splitting equilibrium), quadrupling order size only doubles percentage slippage.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy metaorder execution cost simulator comparing linear vs square-root impact schedules across participation rates from 0.1% to 25% of ADV."
+    },
+    {
+      "id": "ms_09",
+      "stem": "You place a passive limit buy order at Best Bid 100.00 behind 1,000 shares already resting in the FIFO queue. Why does a naive backtest assuming passive fills whenever `low <= 100.00` catastrophically overstate limit-order strategy Sharpe?",
+      "codeSnippet": null,
+      "options": [
+        "Because exchanges charge higher maker fees than taker fees.",
+        "It ignores FIFO queue position and adverse selection: your order fills primarily when aggressive sellers exhaust all 1,000 shares ahead of you—precisely when informed flow pushes fair value below 100.00—while favorable bounces off 100.00 leave you unfilled (the winner's curse of passive fills).",
+        "Because `low` prices in OHLC bars exclude odd-lot trades.",
+        "Passive limit orders cannot execute during continuous trading hours."
+      ],
+      "correctIndex": 1,
+      "explanation": "Resting behind 1,000 shares introduces severe conditional bias (adverse selection). If price touches 100.00 and immediately rebounds to 100.05 (a winning trade), only the front of the queue fills and your back-of-queue order gets 0% fill rate. Conversely, when a toxic seller sweeps all 1,000+ shares at 100.00 and drives the midprice to 99.90, your order gets 100% filled right into an immediate mark-to-market loss. Realistic L3 backtests must track exact FIFO queue ahead (`qty_ahead`) and cancel-requeue priority loss.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 L3 queue-position simulator modeling `qty_ahead` decrements from trades and cancellations at the front/back of the queue, measuring markout PnL conditioned on fill completion."
+    },
+    {
+      "id": "ms_10",
+      "stem": "A discrete symmetric binary bet pays +100% (doubles staked amount) with probability p = 0.60 and loses -100% with probability q = 0.40. What is the Full Kelly fraction f*, and what happens to long-run asymptotic log-wealth growth g(f) if a trader overbets at Double Kelly (f = 2 * f* = 0.40)?",
+      "codeSnippet": "import math\ndef g(f): return 0.6 * math.log(1 + f) + 0.4 * math.log(1 - f)",
+      "options": [
+        "f* = 0.20 (g ≈ +2.01%/bet); at f = 0.40, g(0.40) = 0.00% (break-even).",
+        "f* = 0.20 (g ≈ +2.01%/bet); at f = 0.40, g(0.40) ≈ -0.245%/bet (strictly negative growth -> asymptotic ruin!).",
+        "f* = 0.40 (g ≈ +4.00%/bet); at f = 0.80, growth is +1.00%.",
+        "f* = 0.60 (g ≈ +5.00%/bet); at f = 1.20, leverage yields +8.00%."
+      ],
+      "correctIndex": 1,
+      "explanation": "For even-money odds (b = 1), Kelly fraction is f* = p - q = 0.60 - 0.40 = 0.20. At f* = 0.20, g(0.20) = 0.6*ln(1.2) + 0.4*ln(0.8) = +0.020136 (+2.01%/bet). Unlike continuous Gaussian Kelly (where g(2f*) = 0), in discrete multiplicative betting Taylor curvature makes g(f) asymmetric due to -f^2/2 - f^4/4... terms: at Double Kelly f = 0.40, g(0.40) = 0.6*ln(1.4) + 0.4*ln(0.6) = 0.20188 - 0.20433 = -0.002447 < 0! Despite a +8% expected arithmetic return per step, compounding at f = 0.40 drives wealth to 0 almost surely.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy Kelly Monte Carlo simulator running 1,000 wealth trajectories over 500 bets at f = 0.10 (Half Kelly), 0.20 (Full Kelly), and 0.40 (Double Kelly) to verify asymptotic ruin at 2*f*."
+    },
+    {
+      "id": "ms_11",
+      "stem": "In continuous-time Geometric Brownian Motion with excess drift mu - r = 0.12/yr and volatility sigma = 0.20/yr, what are the Full Kelly leverage f* = (mu - r)/sigma^2, maximum excess log-growth rate g_max, and the Half-Kelly (f = 0.5 * f*) growth rate and variance reduction?",
+      "codeSnippet": null,
+      "options": [
+        "f* = 3.0x, g_max = 18.0%/yr; Half-Kelly (1.5x) yields 75% of max growth (13.5%/yr) with 75% LESS variance.",
+        "f* = 3.0x, g_max = 36.0%/yr; Half-Kelly (1.5x) yields 50% of max growth (18.0%/yr) with 50% less variance.",
+        "f* = 1.5x, g_max = 12.0%/yr; Half-Kelly (0.75x) yields 75% of max growth.",
+        "f* = 6.0x, g_max = 18.0%/yr; Half-Kelly (3.0x) yields 90% of max growth."
+      ],
+      "correctIndex": 0,
+      "explanation": "Continuous log-wealth excess drift is g(f) = f*(mu - r) - 0.5 * f^2 * sigma^2. Differentiating w.r.t. f gives f* = (mu - r) / sigma^2 = 0.12 / 0.04 = 3.0x leverage, and g_max = (mu - r)^2 / (2 * sigma^2) = 0.0144 / 0.08 = 0.18 (18.0%/yr). Evaluating the parabola at Half-Kelly f = 0.5 * f* = 1.5x gives g(0.5 f*) = (0.5 - 0.25) * 2 * g_max = (3/4) * g_max = 13.5%/yr (75% of maximum growth!), while portfolio variance (f * sigma)^2 scales as (0.5)^2 = 1/4, cutting variance by 75% and protecting against parameter estimation error.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy Kelly drawdown simulator sampling GBM paths under parameter uncertainty (estimated mu_hat != true mu) to prove why Half-Kelly outperforms Full Kelly in finite-sample out-of-sample compounding."
+    },
+    {
+      "id": "ms_12",
+      "stem": "Consider Ole Peters' Ergodicity-Breaking coin-toss game: on each step your wealth multiplies by 1.50 on Heads (prob 0.5) and by 0.60 on Tails (prob 0.5). Comparing the ensemble arithmetic expectation across parallel players against a single player's time-average compounding growth rate, what occurs?",
+      "codeSnippet": null,
+      "options": [
+        "Both ensemble average and time average grow at +5.0% per step.",
+        "Ensemble expectation grows at +5.0%/step ((1.5 + 0.6)/2 = 1.05), but a single player's time-average multiplier is sqrt(1.5 * 0.6) = sqrt(0.90) ≈ 0.9487 (-5.13%/step -> almost sure ruin!).",
+        "Ensemble expectation shrinks at -5.13%/step while time average grows at +5.0%/step.",
+        "The system is ergodic because coin flips are stationary i.i.d."
+      ],
+      "correctIndex": 1,
+      "explanation": "Multiplicative wealth dynamics are non-ergodic: the ensemble mean E[W_t] = W_0 * (0.5*1.5 + 0.5*0.6)^t = W_0 * 1.05^t grows exponentially to +infinity, driven by an exponentially shrinking fraction of astronomically lucky paths. However, for any single trader compounding over time, ln(W_t / W_0) / t -> E[ln(M)] = 0.5*ln(1.5) + 0.5*ln(0.6) = 0.5*ln(0.90) ≈ -0.05268/step (geometric multiplier sqrt(0.90) ≈ 0.9487), guaranteeing eventual ruin with probability 1!",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy simulation of 10,000 players playing 1,000 rounds of the (1.5x, 0.6x) game, comparing the cross-sectional ensemble mean `W.mean(axis=0)` against the median and 99th-percentile single-path wealth."
+    },
+    {
+      "id": "ms_13",
+      "stem": "A backtest over T = 4 years of daily returns produces an observed annualized Sharpe Ratio SR_hat = 1.50. Using Lo's (2002) asymptotic Sharpe standard error under i.i.d. returns AND considering lag-1 autocorrelation rho_1 = +0.25 (e.g., illiquid mark-to-model smoothing), what happens to the true uncertainty and naive Sharpe?",
+      "codeSnippet": "# i.i.d. asymptotic SE: sqrt((1 + 0.5 * SR**2) / T_years)",
+      "options": [
+        "i.i.d. SE ≈ 0.25; positive autocorrelation shrinks true annualized Sharpe.",
+        "i.i.d. SE ≈ sqrt((1 + 0.5*2.25)/4) ≈ 0.729 (95% CI spans ~[0.07, 2.93]); furthermore, rho_1 = +0.25 inflates naive sqrt(252) Sharpe by ~sqrt(1 + 2*0.25) = 1.225x over true multi-day Sharpe.",
+        "i.i.d. SE ≈ 0.05 because N = 1,008 daily observations is large.",
+        "Lag-1 autocorrelation cancels out in annualization."
+      ],
+      "correctIndex": 1,
+      "explanation": "Sharpe Ratio precision depends on total calendar years T_yrs, NOT sampling frequency N! Over T_yrs = 4, SE(SR_hat) ≈ sqrt((1 + 0.5 * 1.5^2) / 4) = sqrt(2.125 / 4) ≈ 0.729—a massive confidence band despite 1,008 daily bars. Worse, when daily returns have positive serial correlation rho_1 = 0.25 (stale pricing or smoothing), multi-period variance is Var(sum r_t) ≈ N * sigma^2 * (1 + 2*rho_1) = 1.5 * N * sigma^2, meaning naive sqrt(252) annualization understates true annual volatility by sqrt(1.5) ≈ 1.225x and spuriously inflates Sharpe by 22.5%.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy Lo (2002) autocorrelation-adjusted Sharpe calculator and bootstrap confidence-interval generator tested on AR(1) smoothed synthetic returns."
+    },
+    {
+      "id": "ms_14",
+      "stem": "A quant team tests M = 1,000 independent zero-alpha random parameterizations over T = 5 years of daily bars (SE(SR) ≈ 1/sqrt(5) ≈ 0.447) and deploys the single best backtest. Why does the Deflated Sharpe Ratio (DSR, Bailey & Lopez de Prado) reject it even at SR_hat = 1.45?",
+      "codeSnippet": null,
+      "options": [
+        "DSR rejects every strategy with SR below 2.0 regardless of trial count.",
+        "By Extreme Value Theory for M = 1,000 Gaussian noise trials, E[max Z_m] ≈ 3.24 sigma, giving expected spurious max Sharpe ≈ 3.24 * 0.447 ≈ 1.45 from pure luck; DSR raises the null benchmark SR_0(M) and also penalizes negative skewness and excess kurtosis.",
+        "DSR divides Sharpe Ratio by M = 1,000.",
+        "DSR only adjusts for transaction fees, not multiple testing."
+      ],
+      "correctIndex": 1,
+      "explanation": "Testing M = 1,000 zero-alpha strategies shifts the null hypothesis from SR_0 = 0 to the expected maximum of M random normal draws: E[max_m Z_m] ≈ (1 - gamma_EM)*Phi^-1(1 - 1/M) + gamma_EM*Phi^-1(1 - 1/(M*e)) ≈ 3.24. Multiplying by SE(SR) ≈ 0.447 yields an expected max Sharpe of ~1.45 purely from overfitting noise! Deflated Sharpe Ratio (DSR) evaluates the probabilistic Sharpe p-value against this trial-inflated hurdle SR_0(M) while incorporating non-normal higher moments (skewness gamma_3 and kurtosis gamma_4) into the Sharpe variance denominator.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy Deflated Sharpe Ratio (DSR) evaluator and run 1,000 pure-noise backtests over 5 years to verify the empirical maximum Sharpe matches the Extreme Value Theory benchmark."
+    },
+    {
+      "id": "ms_15",
+      "stem": "Budish, Cramton & Shim (2015) proved that the Continuous Limit Order Book (CLOB) creates an inherent mechanical latency arbitrage tax even when all market participants are symmetric. How do Frequent Batch Auctions (FBAs, e.g., 100 ms discrete uniform-price clearing) eliminate this arms race?",
+      "codeSnippet": null,
+      "options": [
+        "FBAs ban algorithmic market makers from cancelling resting quotes.",
+        "FBAs process orders in discrete time intervals and clear all intersecting supply/demand at a single uniform price, converting tiny sub-interval speed advantages into tie/price competition rather than guaranteed sniping profits against stale quotes.",
+        "FBAs widen the minimum tick size to $0.10.",
+        "FBAs hide all order prices until the end of the trading day."
+      ],
+      "correctIndex": 1,
+      "explanation": "In a CLOB, time is continuous and orders process serially: when an index future jumps, a fast sniper races a market maker's cancel request; whoever arrives 1 microsecond earlier wins 100% of the stale quote, forcing market makers to embed sniping losses into wider spreads. In an FBA, cancel and snipe messages arriving within the same discrete batch interval (e.g., 100 ms) are processed together: market makers can cancel/update stale quotes safely within the batch, and competing takers compete on price rather than nanosecond speed, tightening equilibrium spreads.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 discrete-event exchange simulator comparing CLOB serial matching vs Frequent Batch Auction (100 ms uniform-price clearing) under exogenous fair-value jumps to measure market-maker adverse selection costs and equilibrium spreads."
+    }
+  ]
+}

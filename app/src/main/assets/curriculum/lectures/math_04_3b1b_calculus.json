@@ -1,0 +1,51 @@
+{
+  "id": "math_04_3b1b_calculus",
+  "coreNotesMarkdown": "## Core Architecture / Derivation: Differentials, Chain Rule & Financial Sensitivity Greeks\n\nEvery differentiable neural network layer and every Taylor-expanded derivative pricing formula rests on one core principle: **local linearity**. Zoomed in infinitesimally around $x$, a smooth nonlinear map $f(x)$ looks like a linear transformation $df = f'(x)\\,dx$.\n\n### 1. Multivariable Chain Rule & Reverse-Mode Backpropagation\nFor a scalar loss $L(y)$ where $y = g(u)$ and $u = h(x)$, forward sensitivity multiplies derivatives along paths:\n$$\\frac{dL}{dx} = \\frac{dL}{dy} \\frac{dy}{du} \\frac{du}{dx}.$$\nWhen $x \\in \\mathbb{R}^P$ ($P \\gg 1$ parameters) and $L \\in \\mathbb{R}$ (1 scalar loss), **reverse-mode autodiff** propagates the upstream adjoint $\\bar{u} = \\partial L / \\partial u$ backward in a single pass ($O(1)$ passes vs $O(P)$ finite-difference perturbations).\n\n### 2. Second-Order Taylor Expansion & Option Greeks\nFor an option value $V(S, t, \\sigma)$ under spot move $dS$ and time step $dt$:\n$$dV \\approx \\underbrace{\\frac{\\partial V}{\\partial S}}_{\\Delta} dS + \\frac{1}{2} \\underbrace{\\frac{\\partial^2 V}{\\partial S^2}}_{\\Gamma} (dS)^2 + \\underbrace{\\frac{\\partial V}{\\partial t}}_{\\Theta} dt + \\underbrace{\\frac{\\partial V}{\\partial \\sigma}}_{\\mathcal{V}} d\\sigma.$$\n- **Delta ($\\Delta$)**: First-order linear hedge ratio (`dV/dS`).\n- **Gamma ($\\Gamma$)**: Convexity! Because $(dS)^2 \\approx \\sigma^2 S^2 dt$ in Brownian motion, positive $\\Gamma$ earns convexity PnL on realized moves while paying time decay $\\Theta < 0$ (the **Gamma-Theta tradeoff**).\n\n### 3. Finite-Difference Step-Size Tradeoff vs Exact Dual Numbers\nCentral finite differences $\\frac{f(x+h) - f(x-h)}{2h}$ have $O(h^2)$ truncation error, but too-small $h$ causes catastrophic floating-point cancellation ($h_{\\text{opt}} \\approx \\epsilon_{\\text{mach}}^{1/3} \\approx 6 \\times 10^{-6}$). Forward-mode **dual numbers** ($a + b\\varepsilon, \\varepsilon^2 = 0$) compute exact derivatives to machine precision with zero step-size tuning.",
+  "syllabusPoints": [
+    "Connect local linearity and the multivariable chain rule to reverse-mode backpropagation adjoint accumulation.",
+    "Derive the Black-Scholes Taylor expansion connecting Delta, Gamma convexity ((dS)^2), Theta decay, and Vega.",
+    "Analyze truncation error vs IEEE-754 cancellation error in central finite differences (h_opt ~ eps^(1/3)).",
+    "Implement exact forward-mode Dual Number arithmetic (a + b*eps, eps^2 = 0) to compute analytical Greeks without step-size error."
+  ],
+  "starterLabTitle": "Exact Dual-Number Automatic Differentiation for Black-Scholes Greeks",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script (no external network required)\nimport math\nimport numpy as np\n\n\nclass Dual:\n    \"\"\"Forward-mode dual number: value + deriv * eps, where eps^2 = 0.\"\"\"\n    __slots__ = (\"val\", \"der\")\n\n    def __init__(self, val: float, der: float = 0.0) -> None:\n        self.val = float(val)\n        self.der = float(der)\n\n    def __add__(self, other: \"Dual | float\") -> \"Dual\":\n        o = other if isinstance(other, Dual) else Dual(other)\n        return Dual(self.val + o.val, self.der + o.der)\n\n    def __radd__(self, other: float) -> \"Dual\":\n        return self + other\n\n    def __sub__(self, other: \"Dual | float\") -> \"Dual\":\n        o = other if isinstance(other, Dual) else Dual(other)\n        return Dual(self.val - o.val, self.der - o.der)\n\n    def __mul__(self, other: \"Dual | float\") -> \"Dual\":\n        o = other if isinstance(other, Dual) else Dual(other)\n        return Dual(self.val * o.val, self.der * o.val + self.val * o.der)\n\n    def __rmul__(self, other: float) -> \"Dual\":\n        return self * other\n\n    def __truediv__(self, other: \"Dual | float\") -> \"Dual\":\n        o = other if isinstance(other, Dual) else Dual(other)\n        return Dual(self.val / o.val, (self.der * o.val - self.val * o.der) / (o.val * o.val))\n\n\ndef dual_log(x: Dual) -> Dual:\n    return Dual(math.log(x.val), x.der / x.val)\n\n\ndef dual_norm_cdf(x: Dual) -> Dual:\n    cdf = 0.5 * (1.0 + math.erf(x.val / math.sqrt(2.0)))\n    pdf = math.exp(-0.5 * x.val * x.val) / math.sqrt(2.0 * math.pi)\n    return Dual(cdf, pdf * x.der)\n\n\ndef bs_call_dual(S: Dual, K: float, r: float, sigma: Dual, T: float) -> Dual:\n    sqrt_T = math.sqrt(T)\n    d1 = (dual_log(S / K) + (r + 0.5 * (sigma * sigma)) * T) / (sigma * sqrt_T)\n    d2 = d1 - sigma * sqrt_T\n    return S * dual_norm_cdf(d1) - K * math.exp(-r * T) * dual_norm_cdf(d2)\n\n\nif __name__ == \"__main__\":\n    S0, K, r, sig, T = 100.0, 105.0, 0.04, 0.25, 0.5\n    # Exact Delta via Dual(S0, 1.0)\n    price_delta = bs_call_dual(Dual(S0, 1.0), K, r, Dual(sig, 0.0), T)\n    # Exact Vega via Dual(sig, 1.0)\n    price_vega = bs_call_dual(Dual(S0, 0.0), K, r, Dual(sig, 1.0), T)\n\n    # Closed-form analytical Delta check\n    d1 = (math.log(S0 / K) + (r + 0.5 * sig * sig) * T) / (sig * math.sqrt(T))\n    exact_delta = 0.5 * (1.0 + math.erf(d1 / math.sqrt(2.0)))\n    assert abs(price_delta.der - exact_delta) < 1e-13\n\n    # Verify Gamma-Theta Taylor PnL approximation over small dS\n    h = 1e-4\n    d_plus = bs_call_dual(Dual(S0 + h, 1.0), K, r, Dual(sig, 0.0), T).der\n    d_minus = bs_call_dual(Dual(S0 - h, 1.0), K, r, Dual(sig, 0.0), T).der\n    gamma = (d_plus - d_minus) / (2.0 * h)\n    dS = np.array([-2.0, 2.0])\n    taylor_pnl = price_delta.der * dS + 0.5 * gamma * (dS ** 2)\n    print(f\"Call={price_delta.val:.4f}, Delta={price_delta.der:.6f}, Gamma={gamma:.6f}, Vega={price_vega.der:.4f}\")\n    print(\"2nd-order Taylor PnL for dS=+/-2:\", np.round(taylor_pnl, 4))\n",
+  "antigravityBuildPrompt": "Build a production-grade Dual-Number & Hyperdual Automatic Differentiation Engine in Python 3.12 + NumPy with strict invariants: compute exact first-order (Delta, Vega, Rho) and second-order (Gamma, Vanna, Volga) Black-Scholes Greeks in a single pass with zero finite-difference step tuning, verified against closed-form analytical formulas to 1e-12.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "In a neural alpha model with $P = 10^6$ weights and a single scalar loss $L$, why does reverse-mode autodiff beat forward-mode dual numbers?",
+      "options": [
+        "Reverse mode eliminates the chain rule.",
+        "Reverse mode computes $\\nabla_{\\mathbf{w}} L$ for all $P$ parameters in $O(1)$ backward pass, whereas forward mode requires $O(P)$ passes (one per weight seed).",
+        "Forward mode cannot differentiate exponential functions.",
+        "Reverse mode requires zero memory to store activations."
+      ],
+      "correctIndex": 1,
+      "explanation": "Forward mode propagates $1 \\to P$ directional derivatives per pass (efficient when outputs $\\gg$ inputs). Reverse mode propagates $1$ scalar sensitivity backward to all $P$ inputs simultaneously (efficient when inputs $\\gg$ outputs)."
+    },
+    {
+      "id": "q2",
+      "stem": "In the 2nd-order Taylor expansion $dV \\approx \\Delta\\,dS + \\frac{1}{2}\\Gamma\\,(dS)^2 + \\Theta\\,dt$, why does positive Gamma ($\\Gamma > 0$) benefit from realized volatility?",
+      "options": [
+        "Because $(dS)^2 \\ge 0$ regardless of whether spot moves up or down, adding positive convexity PnL proportional to realized variance.",
+        "Because $\\Gamma > 0$ forces $\\Theta > 0$ automatically.",
+        "Because $\\Delta$ stays constant at $1.0$.",
+        "Because $(dS)^2$ cancels out negative Vega."
+      ],
+      "correctIndex": 0,
+      "explanation": "Since $(dS)^2$ is always non-negative, a long-Gamma portfolio ($\\Gamma > 0$) gains value on large moves in either direction relative to its linear Delta hedge, compensated in fair pricing by negative Theta decay."
+    },
+    {
+      "id": "q3",
+      "stem": "What happens if you shrink the finite-difference step size $h$ down to $10^{-15}$ in IEEE-754 `float64` when computing $\\frac{f(x+h) - f(x-h)}{2h}$?",
+      "options": [
+        "Accuracy reaches machine precision $10^{-16}$.",
+        "Catastrophic subtraction cancellation destroys almost all significant digits in $f(x+h) - f(x-h)$, producing huge relative error.",
+        "Python switches automatically to `Decimal`.",
+        "Truncation error dominates over roundoff error."
+      ],
+      "correctIndex": 1,
+      "explanation": "At $h \\approx 10^{-15}$, $x + h$ loses nearly all digits of $h$ relative to $x$, and subtracting $f(x+h) - f(x-h)$ divides roundoff noise by $2h$, blowing up error."
+    }
+  ]
+}

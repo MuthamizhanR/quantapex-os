@@ -1,0 +1,51 @@
+{
+  "id": "math_03_3b1b_eigen",
+  "coreNotesMarkdown": "## Core Architecture / Derivation: Eigenvectors, Eigenvalues & StatArb Eigenportfolios\n\nAn eigenvector $\\mathbf{v} \\ne \\mathbf{0}$ of a linear operator $A$ is an axis that stays on its own span under transformation:\n$$A \\mathbf{v} = \\lambda \\mathbf{v}.$$\n\n### 1. Spectral Theorem for Symmetric Covariance Matrices\nBecause any valid covariance or correlation matrix $C \\in \\mathbb{R}^{N \\times N}$ is **real symmetric** ($C = C^\\top$):\n1. All eigenvalues $\\lambda_1 \\ge \\lambda_2 \\ge \\dots \\ge \\lambda_N \\ge 0$ are **real** and non-negative.\n2. Eigenvectors corresponding to distinct eigenvalues are **mutually orthogonal** ($\\mathbf{v}_i^\\top \\mathbf{v}_j = 0$).\n3. $C$ admits an orthonormal **spectral decomposition**:\n$$C = Q \\Lambda Q^\\top = \\sum_{k=1}^N \\lambda_k \\mathbf{q}_k \\mathbf{q}_k^\\top, \\qquad Q^\\top Q = I_N.$$\n\n### 2. Eigenportfolios in Statistical Arbitrage\nIn equity correlation matrices (Avellaneda & Lee, 2010):\n- **$\\mathbf{q}_1$ (largest $\\lambda_1$)**: By Perron-Frobenius (when correlations are mostly positive), all entries of $\\mathbf{q}_1$ have the same sign—this is the **Market Mode** capturing systemic beta.\n- **$\\mathbf{q}_2, \\dots, \\mathbf{q}_k$**: Sector/style modes (e.g., Growth vs Value, Energy vs Tech).\n- **Small eigenvalues ($\\lambda_j \\approx 0$)**: Orthogonal residual portfolios or sample noise. Projecting out the top $K$ eigenportfolios leaves **statistically stationary mean-reverting residuals** for StatArb pairs/basket trading!\n\n### 3. Capital-Normalized Eigenportfolio Weights\nTo convert raw eigenvector $\\mathbf{q}_k$ (unit L2 norm) into volatility-scaled portfolio weights $\\mathbf{w}^{(k)}$:\n$$w_i^{(k)} = \\frac{q_{k,i}}{\\sigma_i}, \\qquad \\text{normalized so } \\sum_i |w_i^{(k)}| = 1.$$",
+  "syllabusPoints": [
+    "Derive the characteristic equation det(A - lambda I) = 0 and the spectral theorem C = Q Lambda Q^T for real symmetric covariance matrices.",
+    "Interpret top eigenvalues/eigenvectors of empirical equity correlation matrices as the market mode and sector risk factors.",
+    "Construct volatility-normalized StatArb eigenportfolios and compute variance explained ratios (lambda_k / sum lambda).",
+    "Extract market-neutral residual returns by stripping the top-K eigenportfolio projections."
+  ],
+  "starterLabTitle": "PCA Eigenportfolio Extractor & Market-Mode Neutralizer",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script (no external network required)\nimport numpy as np\n\n\ndef extract_eigenportfolios(returns: np.ndarray, n_factors: int = 2) -> dict[str, np.ndarray | float]:\n    \"\"\"Decompose standardized return correlation matrix into orthogonal eigenportfolios.\"\"\"\n    stds = returns.std(axis=0, ddof=1)\n    Z = (returns - returns.mean(axis=0)) / stds\n    corr = (Z.T @ Z) / (Z.shape[0] - 1)\n\n    # eigh returns eigenvalues in ascending order for symmetric matrices\n    evals, evecs = np.linalg.eigh(corr)\n    idx = np.argsort(evals)[::-1]\n    evals = evals[idx]\n    evecs = evecs[:, idx]\n\n    # Fix arbitrary sign so top market mode has positive sum\n    if evecs[:, 0].sum() < 0:\n        evecs[:, 0] *= -1.0\n\n    var_explained = evals / evals.sum()\n    Q_top = evecs[:, :n_factors]\n    # Project Z onto top-K eigenportfolios and compute residual StatArb spreads\n    factor_scores = Z @ Q_top\n    residuals = Z - factor_scores @ Q_top.T\n    return {\n        \"evals\": evals,\n        \"var_explained\": var_explained,\n        \"market_evec\": evecs[:, 0],\n        \"residuals\": residuals,\n        \"top1_var_ratio\": float(var_explained[0]),\n    }\n\n\nif __name__ == \"__main__\":\n    rng = np.random.default_rng(3)\n    T, N = 1500, 6\n    mkt = rng.normal(0.0, 0.015, size=(T, 1))\n    betas = np.array([[0.9, 1.1, 1.0, 0.8, 1.2, 0.95]])\n    idio = rng.normal(0.0, 0.006, size=(T, N))\n    R = mkt @ betas + idio\n\n    res = extract_eigenportfolios(R, n_factors=1)\n    evals = res[\"evals\"]\n    assert np.all(evals > 0)\n    assert res[\"top1_var_ratio\"] > 0.70, \"Market mode should dominate variance\"\n    assert np.all(res[\"market_evec\"] > 0), \"Market eigenvector entries should share sign\"\n    print(\"Eigenvalues:\", np.round(evals, 4))\n    print(\"Variance explained:\", np.round(res[\"var_explained\"], 4))\n    print(\"Residual stds:\", np.round(res[\"residuals\"].std(axis=0), 4))\n",
+  "antigravityBuildPrompt": "Build a production-grade StatArb Eigenportfolio Decomposer in Python 3.12 + NumPy with strict invariants: use `np.linalg.eigh` (never general `eig`) on regularized correlation matrices, enforce deterministic eigenvector sign convention, compute variance-explained spectrum, and verify orthogonality of residual spreads against top-K factor portfolios.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "Why must we use `np.linalg.eigh` instead of `np.linalg.eig` when decomposing an empirical covariance or correlation matrix?",
+      "options": [
+        "`eig` only supports 2x2 matrices.",
+        "`eigh` exploits real symmetry ($C = C^\\top$), guaranteeing real eigenvalues, orthonormal eigenvectors, and significantly faster/more stable numerical convergence.",
+        "`eigh` automatically removes NaNs from the input.",
+        "`eig` returns eigenvalues sorted in descending order."
+      ],
+      "correctIndex": 1,
+      "explanation": "General `eig` can produce tiny spurious imaginary parts due to floating-point rounding and loses guaranteed orthogonality on near-degenerate eigenvalues; `eigh` guarantees real eigenvalues and $Q^\\top Q = I$."
+    },
+    {
+      "id": "q2",
+      "stem": "In a cross-section of positively correlated equity returns, what does the eigenvector $\\mathbf{q}_1$ associated with the largest eigenvalue $\\lambda_1$ represent?",
+      "options": [
+        "Idiosyncratic microstructure noise.",
+        "The systemic Market Mode where weights typically share the same sign.",
+        "A zero-variance arbitrage portfolio.",
+        "The inverse of the risk-free rate."
+      ],
+      "correctIndex": 1,
+      "explanation": "By Perron-Frobenius, a positive correlation matrix has a strictly positive dominant eigenvector $\\mathbf{q}_1$ capturing co-movement across all stocks (market beta)."
+    },
+    {
+      "id": "q3",
+      "stem": "Given eigenvalues $\\lambda_1, \\dots, \\lambda_N$ of a correlation matrix $C \\in \\mathbb{R}^{N \\times N}$, what is $\\sum_{k=1}^N \\lambda_k$ equal to?",
+      "options": [
+        "$1$",
+        "$N$ (the trace of the correlation matrix)",
+        "$\\det(C)$",
+        "$\\sqrt{N}$"
+      ],
+      "correctIndex": 1,
+      "explanation": "The trace of any diagonalizable matrix equals the sum of its eigenvalues. Since a correlation matrix has $1$s on the entire diagonal, $\\text{tr}(C) = N = \\sum \\lambda_k$."
+    }
+  ]
+}

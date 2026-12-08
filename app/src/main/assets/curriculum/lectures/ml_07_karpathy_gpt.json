@@ -1,0 +1,51 @@
+{
+  "id": "ml_07_karpathy_gpt",
+  "coreNotesMarkdown": "## Core Mathematical & Microstructure Notes\n\n### 1. Scaled Dot-Product Causal Self-Attention\nGiven input sequence $X \\in \\mathbb{R}^{T \\times d_{\\text{model}}}$, linear projections produce Queries, Keys, and Values:\n$$Q = X W_Q,\\quad K = X W_K,\\quad V = X W_V \\in \\mathbb{R}^{T \\times d_k}$$\nSelf-attention computes content-based weighted retrieval across past sequence positions:\n$$\\text{Attn}(Q, K, V) = \\text{softmax}\\left(\\frac{Q K^T}{\\sqrt{d_k}} + M_{\\text{causal}}\\right) V$$\nwhere the lower-triangular causal mask enforces $M_{ij} = 0$ for $i \\ge j$ and $M_{ij} = -\\infty$ for $i < j$, driving attention weights $A_{ij} = 0$ for all future keys $j > i$.\n\n### 2. Why Scale by $1 / \\sqrt{d_k}$?\nIf entries of $q, k \\in \\mathbb{R}^{d_k}$ are i.i.d. with mean $0$ and variance $1$, their dot product $q \\cdot k = \\sum_{m=1}^{d_k} q_m k_m$ has mean $0$ and **variance $d_k$**. Without dividing by $\\sqrt{d_k}$, logits grow with $O(\\sqrt{d_k})$, pushing softmax into one-hot saturation where gradients vanish.\n\n### 3. Multi-Head Subspaces & Pre-LayerNorm Residual Highways\nSplitting $d_{\\text{model}} = H \\cdot d_k$ lets each head specialize (e.g., head 1 tracks immediate bid-ask bounce, head 2 tracks 20-tick volume sweeps). Modern Transformers use **Pre-LN** residual blocks:\n$$x \\leftarrow x + \\text{MHA}(\\text{LN}_1(x)), \\qquad x \\leftarrow x + \\text{MLP}(\\text{LN}_2(x))$$\npreserving an unimpeded identity gradient highway from loss to early layers.\n\n### 4. Attention as Causal Data-Dependent Smoothing\nWait—unlike fixed-kernel convolutions, attention weights $A_{ij} = \\text{softmax}(\\dots)$ adapt dynamically to volatility/regime tokens, while positional embeddings (learned or RoPE) break permutation equivariance so event order is preserved.",
+  "syllabusPoints": [
+    "Derive 1/sqrt(d_k) variance normalization from dot products of unit-variance Q, K vectors",
+    "Implement lower-triangular -inf causal masking inside scaled dot-product attention",
+    "Construct Multi-Head Attention + Pre-LayerNorm residual blocks in pure NumPy",
+    "Verify zero future-token attention leakage via adversarial perturbation tests"
+  ],
+  "starterLabTitle": "Bare-Metal Causal Multi-Head Self-Attention (GPT Block) in NumPy",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script\nimport numpy as np\n\n\ndef layer_norm(x: np.ndarray, eps: float = 1e-5) -> np.ndarray:\n    mu = np.mean(x, axis=-1, keepdims=True)\n    var = np.var(x, axis=-1, keepdims=True)\n    return (x - mu) / np.sqrt(var + eps)\n\n\ndef softmax(x: np.ndarray) -> np.ndarray:\n    m = np.max(x, axis=-1, keepdims=True)\n    e = np.exp(x - m)\n    return e / np.sum(e, axis=-1, keepdims=True)\n\n\ndef causal_mha(x: np.ndarray, W_qkv: np.ndarray, W_o: np.ndarray, n_heads: int) -> tuple[np.ndarray, np.ndarray]:\n    \"\"\"\n    x: (T, D)\n    W_qkv: (D, 3*D), W_o: (D, D)\n    \"\"\"\n    T, D = x.shape\n    head_dim = D // n_heads\n    qkv = x @ W_qkv  # (T, 3D)\n    q, k, v = np.split(qkv, 3, axis=-1)\n    # Reshape to (H, T, d_k)\n    q = q.reshape(T, n_heads, head_dim).transpose(1, 0, 2)\n    k = k.reshape(T, n_heads, head_dim).transpose(1, 0, 2)\n    v = v.reshape(T, n_heads, head_dim).transpose(1, 0, 2)\n\n    scores = (q @ k.transpose(0, 2, 1)) / np.sqrt(head_dim)  # (H, T, T)\n    mask = np.triu(np.full((T, T), -1e9), k=1)  # upper triangle masked\n    attn = softmax(scores + mask)  # (H, T, T)\n    out = (attn @ v).transpose(1, 0, 2).reshape(T, D)\n    return out @ W_o, attn\n\n\nif __name__ == \"__main__\":\n    rng = np.random.default_rng(7)\n    T, D, H = 32, 16, 4\n    x = rng.normal(0.0, 1.0, size=(T, D))\n    pos = np.sin(np.arange(T)[:, None] / (10000 ** (np.arange(D)[None, :] / D)))\n    W_qkv = rng.normal(0.0, 1.0 / np.sqrt(D), size=(D, 3 * D))\n    W_o = rng.normal(0.0, 1.0 / np.sqrt(D), size=(D, D))\n\n    h0 = x + pos\n    y_clean, attn = causal_mha(layer_norm(h0), W_qkv, W_o, n_heads=H)\n\n    # Check upper-triangle attention weights are strictly ~0\n    upper_max = float(np.max(np.triu(attn[0], k=1)))\n    # Adversarial future perturbation test at t0 = 15\n    h_corrupt = h0.copy()\n    h_corrupt[16:] = 1e5\n    y_corrupt, _ = causal_mha(layer_norm(h_corrupt), W_qkv, W_o, n_heads=H)\n    leak = float(np.max(np.abs(y_clean[:16] - y_corrupt[:16])))\n    print(f\"Upper-tri max attn={upper_max:.2e} | Causal leak<=15: {leak:.2e}\")\n    assert upper_max < 1e-12\n    assert leak == 0.0\n",
+  "antigravityBuildPrompt": "Implement a decoder-only causal Transformer (GPT) block in Python 3.12 + NumPy featuring Pre-LayerNorm, Multi-Head Causal Self-Attention with lower-triangular -inf masking, GELU FFN, and KV-cache incremental decoding. Include unit tests verifying 1/sqrt(d_k) score variance, exact agreement between full-sequence forward and step-by-step KV-cached decoding, and 0.0 sensitivity to future tokens.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "Why are attention logits QK^T divided by sqrt(d_k) before applying softmax?",
+      "options": [
+        "To make the attention matrix symmetric",
+        "Because dot products of d_k unit-variance elements have variance d_k, which would saturate softmax gradients without 1/sqrt(d_k) scaling",
+        "To enforce causal masking",
+        "To convert attention into L2 Euclidean distance"
+      ],
+      "correctIndex": 1,
+      "explanation": "Sum of d_k independent products of unit-variance variables has variance d_k; dividing by sqrt(d_k) restores unit logit variance regardless of head dimension."
+    },
+    {
+      "id": "q2",
+      "stem": "What happens if causal masking is applied AFTER softmax instead of adding -inf BEFORE softmax?",
+      "options": [
+        "Nothing, the result is identical",
+        "Future tokens still enter the softmax denominator sum_j exp(s_j), leaking future magnitude information and leaving row probabilities summing to < 1",
+        "Attention weights become negative",
+        "Memory usage doubles"
+      ],
+      "correctIndex": 1,
+      "explanation": "Zeroing weights post-softmax leaves exp(s_future) inside the partition function denominator, leaking future key norms into past probability ratios."
+    },
+    {
+      "id": "q3",
+      "stem": "Why do modern GPT architectures place LayerNorm BEFORE Attention and MLP (Pre-LN) rather than after residual addition?",
+      "options": [
+        "Pre-LN eliminates the need for positional encodings",
+        "Pre-LN preserves an unscaled identity path from the final loss back to early layers, stabilizing deep gradient flow",
+        "Post-LN cannot be vectorized in NumPy",
+        "Pre-LN reduces parameter count by 50%"
+      ],
+      "correctIndex": 1,
+      "explanation": "In Pre-LN, x_{l+1} = x_l + F(LN(x_l)) creates an uninterrupted identity residual highway, preventing gradient vanishing/explosion at initialization."
+    }
+  ]
+}

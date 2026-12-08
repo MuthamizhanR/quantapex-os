@@ -1,0 +1,51 @@
+{
+  "id": "quant_08_mit18s096_sde",
+  "coreNotesMarkdown": "## Core Mathematical & Microstructure Notes\n\n### 1. Exact Ornstein-Uhlenbeck (OU) SDE Discretization\nThe mean-reverting OU SDE $dX_t = \\theta(\\mu - X_t)dt + \\sigma dW_t$ admits an exact closed-form Gaussian transition density for any step $\\Delta t > 0$ (no Euler time-step bias!):\n$$X_{t+\\Delta t} \\mid X_t \\sim \\mathcal{N}\\left(X_t e^{-\\theta \\Delta t} + \\mu(1 - e^{-\\theta \\Delta t}),\\; \\frac{\\sigma^2}{2\\theta}(1 - e^{-2\\theta \\Delta t})\\right)$$\n\n### 2. Avellaneda-Stoikov (2008) Optimal Market-Making SDE Control\nA market maker faces midprice diffusion $dS_t = \\sigma dW_t$, inventory $q_t \\in \\mathbb{Z}$, and Poisson market-order arrival intensity decaying exponentially with quote distance $\\delta$: $\\lambda(\\delta) = A e^{-\\kappa \\delta}$. Solving the Hamilton-Jacobi-Bellman (HJB) PDE for CARA utility $-\\exp(-\\gamma W_T)$ yields two fundamental quoting laws:\n\n1. **Reservation (Indifference) Price $r(s, q, t)$:**\n$$r(s, q, t) = s - q \\gamma \\sigma^2 (T - t)$$\nLong inventory ($q > 0$) shifts the reservation price **below** midprice $s$, encouraging ask fills to shed risk and discouraging further buys.\n\n2. **Optimal Total Bid-Ask Spread $\\delta^b + \\delta^a$:**\n$$\\delta(t) = \\gamma \\sigma^2 (T - t) + \\frac{2}{\\gamma}\\ln\\left(1 + \\frac{\\gamma}{\\kappa}\\right)$$\nQuotes are placed symmetrically around $r$ (not around $s$!): $p^b = r - \\delta/2$, $p^a = r + \\delta/2$. Notice the spread widens with volatility $\\sigma^2$ and risk aversion $\\gamma$, and narrows as order-book arrival elasticity $\\kappa$ increases.",
+  "syllabusPoints": [
+    "Simulate exact Ornstein-Uhlenbeck transition densities without Euler discretization bias",
+    "Derive and compute Avellaneda-Stoikov reservation price r = s - q*gamma*sigma^2*(T-t)",
+    "Compute optimal total spread delta = gamma*sigma^2*(T-t) + (2/gamma)*ln(1 + gamma/kappa)",
+    "Benchmark inventory-skewed Avellaneda-Stoikov quoting against naive symmetric mid-quoting"
+  ],
+  "starterLabTitle": "Avellaneda-Stoikov Market-Making Simulator vs Naive Symmetric Quoter",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script\nimport numpy as np\n\n\ndef run_mm_episode(rng: np.random.Generator, skew: bool, gamma: float = 0.1,\n                   kappa: float = 1.5, sigma: float = 2.0, A: float = 140.0,\n                   T: float = 1.0, steps: int = 200) -> tuple[float, float]:\n    dt = T / steps\n    s, cash, q = 100.0, 0.0, 0\n    for i in range(steps):\n        t_rem = max(dt, T - i * dt)\n        spread = gamma * (sigma ** 2) * t_rem + (2.0 / gamma) * np.log(1.0 + gamma / kappa)\n        r = s - q * gamma * (sigma ** 2) * t_rem if skew else s\n        pb = r - 0.5 * spread\n        pa = r + 0.5 * spread\n        db = max(0.0, s - pb)\n        da = max(0.0, pa - s)\n\n        # Poisson fill intensities A * exp(-kappa * delta) * dt\n        prob_bid = min(1.0, A * np.exp(-kappa * db) * dt)\n        prob_ask = min(1.0, A * np.exp(-kappa * da) * dt)\n        if rng.random() < prob_bid:\n            q += 1\n            cash -= pb\n        if rng.random() < prob_ask:\n            q -= 1\n            cash += pa\n        s += sigma * np.sqrt(dt) * rng.normal()\n    pnl = cash + q * s\n    return float(pnl), float(abs(q))\n\n\nif __name__ == \"__main__\":\n    n_eps = 400\n    rng_sym = np.random.default_rng(88)\n    rng_as = np.random.default_rng(88)\n    sym_res = [run_mm_episode(rng_sym, skew=False) for _ in range(n_eps)]\n    as_res = [run_mm_episode(rng_as, skew=True) for _ in range(n_eps)]\n\n    sym_pnl, sym_q = np.mean(sym_res, axis=0)\n    as_pnl, as_q = np.mean(as_res, axis=0)\n    sym_std = np.std([x[0] for x in sym_res])\n    as_std = np.std([x[0] for x in as_res])\n    print(f\"Symmetric Quoter  | MeanPnL={sym_pnl:.2f} | StdPnL={sym_std:.2f} | Mean|q|={sym_q:.2f}\")\n    print(f\"Avellaneda-Stoikov| MeanPnL={as_pnl:.2f} | StdPnL={as_std:.2f} | Mean|q|={as_q:.2f}\")\n    assert as_std < sym_std * 0.75\n    assert as_q < sym_q * 0.5\n",
+  "antigravityBuildPrompt": "Implement an Avellaneda-Stoikov market-making simulator in Python 3.12 + NumPy with exact OU/GBM midprice dynamics, exponential Poisson fill intensities lambda(delta) = A*exp(-kappa*delta), reservation-price skewing, hard inventory position limits, and adverse-selection drift sensitivity. Benchmark Sharpe, PnL variance, and terminal inventory distribution across 1,000 Monte Carlo episodes with pytest checks.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "In Avellaneda-Stoikov, if a market maker holds positive inventory q = +10, where does the reservation price r(s, q, t) sit relative to midprice s?",
+      "options": [
+        "Above midprice s to capture higher sell profits",
+        "Below midprice s by q * gamma * sigma^2 * (T - t), lowering both bid and ask to encourage selling and discourage further buying",
+        "Identical to midprice s",
+        "At zero"
+      ],
+      "correctIndex": 1,
+      "explanation": "Lowering r(s,q,t) brings the ask closer to midprice (raising fill probability to shed long inventory) and pushes the bid further away."
+    },
+    {
+      "id": "q2",
+      "stem": "As order-arrival decay elasticity kappa increases (aggressive sweeps fall off very steeply away from mid), what happens to the optimal spread term (2/gamma)*ln(1 + gamma/kappa)?",
+      "options": [
+        "It widens toward infinity",
+        "It narrows toward zero because quoting far from mid forfeits nearly all fill probability",
+        "It becomes negative",
+        "It is independent of kappa"
+      ],
+      "correctIndex": 1,
+      "explanation": "High kappa means market orders rarely walk far into the book, forcing the optimal market maker to quote tighter spreads to capture flow."
+    },
+    {
+      "id": "q3",
+      "stem": "Why is the exact Ornstein-Uhlenbeck transition density preferred over Euler-Maruyama X_{t+dt} = X_t + theta*(mu-X_t)*dt + sigma*dW for large step sizes dt?",
+      "options": [
+        "Euler-Maruyama introduces systematic discretization bias in variance and can become unstable if theta*dt > 1",
+        "Exact OU requires no random numbers",
+        "Euler-Maruyama cannot simulate positive means",
+        "Exact OU produces fat-tailed jumps"
+      ],
+      "correctIndex": 0,
+      "explanation": "The analytical Gaussian OU conditional mean and variance are exact for arbitrary dt > 0, whereas Euler-Maruyama overestimates variance and oscillates for large theta*dt."
+    }
+  ]
+}

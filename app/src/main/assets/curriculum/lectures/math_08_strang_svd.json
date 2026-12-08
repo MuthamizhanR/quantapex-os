@@ -1,0 +1,51 @@
+{
+  "id": "math_08_strang_svd",
+  "coreNotesMarkdown": "## Core Architecture / Derivation: SVD & Marchenko-Pastur Random Matrix Denoising\n\nSingular Value Decomposition (SVD) factors **any** $T \\times N$ real matrix $R$—rectangular, rank-deficient, or noisy—into two orthonormal bases and a non-negative diagonal scaling matrix:\n$$R = U \\Sigma V^\\top = \\sum_{k=1}^{r} \\sigma_k \\mathbf{u}_k \\mathbf{v}_k^\\top$$\nwhere $U \\in \\mathbb{R}^{T \\times T}$ ($U^\\top U = I_T$), $V \\in \\mathbb{R}^{N \\times N}$ ($V^\\top V = I_N$), and $\\sigma_1 \\ge \\sigma_2 \\ge \\dots \\ge \\sigma_r > 0$.\n\n### 1. Connection to Symmetric Eigendecomposition\n$$R^\\top R = V (\\Sigma^\\top \\Sigma) V^\\top, \\qquad R R^\\top = U (\\Sigma \\Sigma^\\top) U^\\top.$$\nThe singular values of standardized returns $R / \\sqrt{T}$ are $\\sigma_k = \\sqrt{\\lambda_k}$ of the sample correlation matrix, and the right singular vectors $\\mathbf{v}_k$ are the **eigenportfolio factors**—computed directly from $R$ without squaring $\\kappa(R)$!\n\n### 2. Eckart-Young-Mirsky Optimal Low-Rank Approximation\nTruncating SVD to the top $K$ modes $R_K = \\sum_{k=1}^K \\sigma_k \\mathbf{u}_k \\mathbf{v}_k^\\top$ is the **provably optimal** rank-$K$ approximation in both spectral norm and Frobenius norm. Similarly, the Moore-Penrose pseudoinverse $R^+ = V \\Sigma^+ U^\\top$ zeroes singular values below threshold $\\tau$ instead of inverting noise.\n\n### 3. Marchenko-Pastur Random Matrix Denoising\nIf $R$ were pure i.i.d. noise ($T$ observations, $N$ assets, ratio $q = N / T \\le 1$), Random Matrix Theory proves the empirical correlation eigenvalues still spread across the **Marchenko-Pastur bulk**:\n$$\\lambda_{\\pm} = \\left(1 \\pm \\sqrt{q}\\right)^2.$$\nAny eigenvalue $\\lambda_k \\le \\lambda_+$ is indistinguishable from pure sampling noise! Clipping or averaging all eigenvalues inside $[\\lambda_-, \\lambda_+]$ (while preserving trace) dramatically cuts out-of-sample portfolio tracking error.",
+  "syllabusPoints": [
+    "Factor rectangular return matrices R = U Sigma V^T via SVD and relate singular values directly to eigenvalues of R^T R without squaring condition numbers.",
+    "Apply the Eckart-Young-Mirsky theorem and Moore-Penrose pseudoinverse R^+ for stable low-rank signal extraction.",
+    "Compute the Marchenko-Pastur bulk bounds lambda_+/- = (1 +/- sqrt(N/T))^2 to separate true economic factors from finite-sample noise.",
+    "Denoise empirical correlation matrices by eigenvalue clipping/detoning while preserving trace = N."
+  ],
+  "starterLabTitle": "SVD Factor Extractor & Marchenko-Pastur Correlation Denoiser",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script (no external network required)\nimport numpy as np\n\n\ndef marchenko_pastur_bounds(n_obs: int, n_assets: int) -> tuple[float, float]:\n    q = n_assets / float(n_obs)\n    lam_minus = (1.0 - np.sqrt(q)) ** 2\n    lam_plus = (1.0 + np.sqrt(q)) ** 2\n    return float(lam_minus), float(lam_plus)\n\n\ndef denoise_corr_via_svd(Z: np.ndarray) -> tuple[np.ndarray, int, float]:\n    \"\"\"Denoise standardized return matrix Z (T x N) using SVD + Marchenko-Pastur clipping.\"\"\"\n    T, N = Z.shape\n    # Sample correlation eigenvalues from SVD of Z / sqrt(T - 1)\n    _, s, Vt = np.linalg.svd(Z / np.sqrt(T - 1), full_matrices=False)\n    evals = s ** 2\n    _, lam_plus = marchenko_pastur_bounds(T, N)\n\n    signal_mask = evals > lam_plus\n    n_signals = int(np.sum(signal_mask))\n\n    # Replace bulk noise eigenvalues with their mean so trace == N is preserved\n    evals_denoised = evals.copy()\n    if np.any(~signal_mask):\n        noise_mean = float(evals[~signal_mask].mean())\n        evals_denoised[~signal_mask] = noise_mean\n\n    C_denoised = (Vt.T * evals_denoised) @ Vt\n    # Re-normalize diagonal to exact 1.0 correlation matrix\n    d = np.sqrt(np.diag(C_denoised))\n    C_denoised = C_denoised / np.outer(d, d)\n    return C_denoised, n_signals, lam_plus\n\n\nif __name__ == \"__main__\":\n    rng = np.random.default_rng(77)\n    T, N = 400, 40  # q = 0.1 -> lambda_+ = (1 + sqrt(0.1))^2 ~ 1.732\n    # Embed 2 genuine factors + idiosyncratic noise\n    factors = rng.normal(0.0, 1.0, size=(T, 2))\n    loadings = rng.normal(0.0, 0.8, size=(2, N))\n    R = factors @ loadings + rng.normal(0.0, 1.0, size=(T, N))\n    Z = (R - R.mean(axis=0)) / R.std(axis=0, ddof=1)\n\n    C_clean, n_sig, lam_p = denoise_corr_via_svd(Z)\n    assert n_sig == 2, f\"Expected 2 signal modes above MP bound {lam_p:.3f}, got {n_sig}\"\n    assert np.allclose(np.diag(C_clean), 1.0, atol=1e-12)\n    assert np.linalg.cond(C_clean) < np.linalg.cond(np.corrcoef(Z, rowvar=False))\n    print(f\"MP upper edge lambda_+ = {lam_p:.4f} | Detected true factors = {n_sig}\")\n    print(f\"Condition number reduced from {np.linalg.cond(np.corrcoef(Z, rowvar=False)):.2f} to {np.linalg.cond(C_clean):.2f}\")\n",
+  "antigravityBuildPrompt": "Build a production-grade SVD & Marchenko-Pastur Portfolio Denoiser in Python 3.12 + NumPy with strict invariants: extract correlation spectra directly from `svd(Z / sqrt(T-1))`, separate signal modes above $\\lambda_+ = (1 + \\sqrt{N/T})^2$, apply constant-trace bulk clipping, and verify out-of-sample minimum-variance realized volatility reduction vs raw sample covariance.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "For an empirical correlation matrix estimated from $T = 400$ daily observations across $N = 100$ assets ($q = N/T = 0.25$) under pure i.i.d. noise, what is the Marchenko-Pastur upper eigenvalue threshold $\\lambda_+$?",
+      "options": [
+        "$1.0$",
+        "$1.25$",
+        "$2.25$ because $(1 + \\sqrt{0.25})^2 = 1.5^2 = 2.25$",
+        "$4.0$"
+      ],
+      "correctIndex": 2,
+      "explanation": "With $q = 100/400 = 0.25$, $\\lambda_+ = (1 + \\sqrt{0.25})^2 = (1 + 0.5)^2 = 2.25$. Sample eigenvalues up to $2.25$ can arise purely from finite-sample noise."
+    },
+    {
+      "id": "q2",
+      "stem": "How do the right singular vectors $V$ of standardized return matrix $Z / \\sqrt{T-1}$ relate to the eigenvectors of the correlation matrix $C = \\frac{1}{T-1} Z^\\top Z$?",
+      "options": [
+        "They are orthogonal complements of each other.",
+        "The columns of $V$ ARE the eigenvectors of $C$, and $\\lambda_k = \\sigma_k^2$, computed without squaring the condition number.",
+        "$V$ gives the eigenvalues of $C$, while $U$ gives the eigenvectors of $C$.",
+        "There is no exact algebraic relationship."
+      ],
+      "correctIndex": 1,
+      "explanation": "Since $Z = U\\Sigma V^\\top$, $Z^\\top Z = V \\Sigma^\\top \\Sigma V^\\top$, so $V$'s columns are the exact eigenvectors of $Z^\\top Z$ with eigenvalues $\\sigma_k^2$."
+    },
+    {
+      "id": "q3",
+      "stem": "What happens to the matrix trace ($\\text{tr}(C) = N$) when we clip noise eigenvalues inside $[\\lambda_-, \\lambda_+]$ by replacing them with their average rather than zeroing them?",
+      "options": [
+        "Total variance is halved.",
+        "Total variance ($\\text{tr}(C) = N$) is conserved while collapsing spurious dispersion within the noise bulk and sharply lowering $\\kappa(C)$.",
+        "The matrix becomes singular with rank $K$.",
+        "The largest signal eigenvalue $\\lambda_1$ is overwritten."
+      ],
+      "correctIndex": 1,
+      "explanation": "Replacing bulk noise eigenvalues with their mean preserves $\\sum \\lambda_k = N$ while raising the smallest noise eigenvalues away from zero, preventing singular matrices and blowup in $C^{-1}$."
+    }
+  ]
+}

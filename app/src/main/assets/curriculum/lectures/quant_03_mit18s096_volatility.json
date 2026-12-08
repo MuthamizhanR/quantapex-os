@@ -1,0 +1,51 @@
+{
+  "id": "quant_03_mit18s096_volatility",
+  "coreNotesMarkdown": "## Core Mathematical & Microstructure Notes\n\n### 1. Volatility Clustering & Conditional Heteroskedasticity\nFinancial returns $r_t$ have weak linear autocorrelation, yet **squared returns $r_t^2$ and $|r_t|$** are strongly positively autocorrelated (\"large changes tend to be followed by large changes\"). While unconditional variance may exist, conditional variance $\\sigma_t^2 = \\text{Var}(r_t \\mid \\mathcal{F}_{t-1})$ varies dramatically across regimes.\n\n### 2. GARCH(1,1) Recursive Variance Law\nBollerslev's $\\text{GARCH}(1,1)$ models $\\sigma_t^2$ as a causal recursion over the previous shock $\\epsilon_{t-1} = r_{t-1} - \\mu$ and prior conditional variance:\n$$\\sigma_t^2 = \\omega + \\alpha \\epsilon_{t-1}^2 + \\beta \\sigma_{t-1}^2, \\qquad \\omega > 0,\\; \\alpha \\ge 0,\\; \\beta \\ge 0$$\nFor covariance stationarity, persistence must satisfy $\\alpha + \\beta < 1$, yielding long-run unconditional variance:\n$$\\bar{\\sigma}^2 = \\frac{\\omega}{1 - \\alpha - \\beta}$$\nMulti-step variance forecasts $h$ bars ahead decay exponentially toward $\\bar{\\sigma}^2$: $\\mathbb{E}_t[\\sigma_{t+h}^2] = \\bar{\\sigma}^2 + (\\alpha + \\beta)^{h-1}(\\sigma_{t+1}^2 - \\bar{\\sigma}^2)$.\n\n### 3. Gaussian QML Log-Likelihood & Volatility Targeting\nWe estimate $(\\omega, \\alpha, \\beta)$ strictly on trailing training bars by maximizing the quasi-maximum log-likelihood:\n$$\\ell(\\omega, \\alpha, \\beta) = -\\frac{1}{2} \\sum_{t=1}^{T} \\left(\\ln(2\\pi) + \\ln(\\sigma_t^2) + \\frac{\\epsilon_t^2}{\\sigma_t^2}\\right)$$\nIn live trading, **volatility targeting** scales position size inversely with causal $\\hat{\\sigma}_{t|t-1}$: $w_t = \\text{clip}\\left(\\frac{\\sigma_{\\text{target}}}{\\hat{\\sigma}_{t|t-1}}, 0, L_{\\max}\\right)$, stabilizing portfolio return variance and cutting crisis drawdowns.",
+  "syllabusPoints": [
+    "Implement causal GARCH(1,1) variance recursion and multi-step forecast convergence",
+    "Fit (omega, alpha, beta) via Quasi-Maximum Likelihood (QMLE) with stationarity constraint alpha+beta < 1",
+    "Contrast realized Parkinson/Garman-Klass range variance against close-to-close variance",
+    "Build a causal inverse-volatility position sizer w_t = sigma_target / sigma_hat_{t|t-1}"
+  ],
+  "starterLabTitle": "Causal GARCH(1,1) QMLE Recursion & Volatility-Targeted Position Sizing",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script\nimport numpy as np\n\n\ndef garch11_filter(eps: np.ndarray, omega: float, alpha: float, beta: float) -> np.ndarray:\n    n = len(eps)\n    sig2 = np.empty(n, dtype=np.float64)\n    uncond = omega / max(1e-6, 1.0 - alpha - beta)\n    sig2[0] = uncond\n    for t in range(1, n):\n        sig2[t] = omega + alpha * (eps[t - 1] ** 2) + beta * sig2[t - 1]\n    return sig2\n\n\ndef garch11_nll(eps: np.ndarray, omega: float, alpha: float, beta: float) -> float:\n    if omega <= 1e-10 or alpha < 0 or beta < 0 or (alpha + beta) >= 0.999:\n        return 1e12\n    sig2 = garch11_filter(eps, omega, alpha, beta)\n    return float(0.5 * np.sum(np.log(sig2) + (eps * eps) / sig2))\n\n\nif __name__ == \"__main__\":\n    rng = np.random.default_rng(77)\n    n = 2500\n    w_true, a_true, b_true = 2e-6, 0.09, 0.89\n    eps = np.empty(n)\n    sig2 = np.empty(n)\n    sig2[0] = w_true / (1.0 - a_true - b_true)\n    for t in range(n):\n        if t > 0:\n            sig2[t] = w_true + a_true * (eps[t - 1] ** 2) + b_true * sig2[t - 1]\n        eps[t] = np.sqrt(sig2[t]) * rng.normal()\n\n    # Grid + coordinate refinement strictly on training slice [:1500]\n    eps_tr, eps_oos = eps[:1500], eps[1500:]\n    best = (1e12, (w_true, a_true, b_true))\n    var_tr = float(np.var(eps_tr))\n    for a in np.linspace(0.03, 0.18, 8):\n        for b in np.linspace(0.75, 0.93, 8):\n            if a + b >= 0.99:\n                continue\n            w = var_tr * (1.0 - a - b)  # variance targeting\n            nll = garch11_nll(eps_tr, w, a, b)\n            if nll < best[0]:\n                best = (nll, (float(w), float(a), float(b)))\n\n    w_hat, a_hat, b_hat = best[1]\n    sig2_oos = garch11_filter(eps_oos, w_hat, a_hat, b_hat)\n    # Causal inverse-vol scaling targeting 1% daily vol\n    target_vol = 0.01\n    leverage = np.clip(target_vol / np.sqrt(sig2_oos), 0.2, 3.0)\n    targeted_ret = leverage * eps_oos  # sig2_oos[t] uses only eps_oos[:t]\n    print(f\"Estimated GARCH(1,1): omega={w_hat:.2e}, alpha={a_hat:.3f}, beta={b_hat:.3f}\")\n    print(f\"OOS Vol: raw={np.std(eps_oos):.5f} -> vol-targeted={np.std(targeted_ret):.5f}\")\n    assert abs(np.std(targeted_ret) - target_vol) < 0.0025\n",
+  "antigravityBuildPrompt": "Implement a Python 3.12 + NumPy GARCH(1,1) & EGARCH conditional volatility engine fitted via L-BFGS / coordinate QMLE with variance targeting and strict alpha+beta < 1 stationarity guards. Pair it with a causal vol-targeted portfolio scaler and unit tests proving sigma_t^2 is unaffected by perturbing returns r_{t..T} and stabilizes realized OOS volatility during synthetic volatility-regime jumps.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "For a GARCH(1,1) process with omega = 1e-6, alpha = 0.08, beta = 0.90, what is the unconditional long-run daily variance?",
+      "options": [
+        "1e-6",
+        "5e-5 (= 1e-6 / (1 - 0.98))",
+        "1.02e-6",
+        "Undefined because alpha + beta < 1"
+      ],
+      "correctIndex": 1,
+      "explanation": "The unconditional stationary variance is omega / (1 - alpha - beta) = 1e-6 / (1 - 0.08 - 0.90) = 1e-6 / 0.02 = 5e-5."
+    },
+    {
+      "id": "q2",
+      "stem": "Why must inverse-volatility position sizing use sigma_{t|t-1} rather than realized rolling volatility computed over [t-W, t+W]?",
+      "options": [
+        "GARCH cannot forecast t",
+        "Centered volatility windows leak future crisis shocks into today's leverage decision (lookahead bias)",
+        "Inverse vol increases tail risk",
+        "Daily returns are always Gaussian"
+      ],
+      "correctIndex": 1,
+      "explanation": "Any estimator accessing r_t or r_{t+k} to size position w_t held during bar t suffers lookahead bias; causal sizing uses strictly F_{t-1}-measurable forecasts."
+    },
+    {
+      "id": "q3",
+      "stem": "What occurs when alpha + beta = 1 in GARCH(1,1) (IGARCH)?",
+      "options": [
+        "Volatility shocks decay to the mean in 1 bar",
+        "Variance shocks persist permanently with no finite unconditional variance",
+        "Returns become perfectly predictable",
+        "Conditional variance turns negative"
+      ],
+      "correctIndex": 1,
+      "explanation": "When alpha + beta = 1, the variance process has a unit root (IGARCH): shocks never decay to a finite long-run mean variance."
+    }
+  ]
+}

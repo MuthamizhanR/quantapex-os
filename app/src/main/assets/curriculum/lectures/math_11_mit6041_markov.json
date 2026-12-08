@@ -1,0 +1,51 @@
+{
+  "id": "math_11_mit6041_markov",
+  "coreNotesMarkdown": "## Core Architecture / Derivation: Markov Chains, Stationary Distributions & LOB Queues\n\nA discrete-time Markov Chain satisfies the **Markov property** (conditional independence of future and past given present state $X_t$):\n$$\\mathbb{P}(X_{t+1} = j \\mid X_t = i, X_{t-1}, \\dots, X_0) = P_{ij}, \\qquad \\sum_{j} P_{ij} = 1.$$\nWith row-stochastic transition matrix $P$, the $n$-step transition probabilities are simply matrix powers $P^n$, and state distributions evolve via $\\boldsymbol{\\mu}_{t+1} = \\boldsymbol{\\mu}_t P$.\n\n### 1. Stationary Distribution ($\\boldsymbol{\\pi} = \\boldsymbol{\\pi} P$)\nFor an irreducible, aperiodic (ergodic) finite Markov chain:\n1. There exists a **unique stationary distribution** $\\boldsymbol{\\pi}$ satisfying $\\boldsymbol{\\pi} P = \\boldsymbol{\\pi}$ and $\\sum_i \\pi_i = 1$ (left eigenvector of $P$ with eigenvalue $\\lambda_1 = 1$).\n2. $\\lim_{n \\to \\infty} (P^n)_{ij} = \\pi_j$ exponentially fast, governed by the **second-largest eigenvalue modulus** $|\\lambda_2|$ (**spectral gap** $1 - |\\lambda_2|$ controls regime persistence!).\n\n### 2. Volatility Regimes & Birth-Death Queue Absorption\n- **Regime-Switching Models**: States `0 = Low-Vol`, `1 = High-Vol` with asymmetric persistence ($P_{00} = 0.98$, $P_{11} = 0.90$) capture volatility clustering and mean reversion in regime duration ($\\mathbb{E}[\\text{duration}_i] = 1 / (1 - P_{ii})$).\n- **LOB Queue Priority & Hitting Probabilities**: Treating `(bid_queue_ahead, ask_queue)` or fill-vs-price-move as an absorbing Markov chain solves exact **first-passage probabilities** $h_i = \\mathbb{P}(\\text{fill before adverse price move} \\mid \\text{state } i)$ via linear system $(I - Q)\\mathbf{h} = \\mathbf{r}$!",
+  "syllabusPoints": [
+    "Represent Markov transitions as row-stochastic matrices P and compute n-step distributions via matrix powers P^n.",
+    "Solve for the unique ergodic stationary distribution pi = pi P and connect the spectral gap (1 - |lambda_2|) to regime mixing speed.",
+    "Model market volatility regimes and expected regime durations E[T_i] = 1 / (1 - P_ii).",
+    "Formulate absorbing-state hitting probabilities (I - Q) h = r for limit-order queue fill probability before mid-price move."
+  ],
+  "starterLabTitle": "Volatility Regime Stationary Solver & Absorbing LOB Fill Probability",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script (no external network required)\nimport numpy as np\n\n\ndef stationary_distribution(P: np.ndarray) -> np.ndarray:\n    \"\"\"Solve pi @ P = pi, sum(pi) = 1 via linear system (P^T - I) with normalization row.\"\"\"\n    n = P.shape[0]\n    A = P.T - np.eye(n, dtype=np.float64)\n    A[-1, :] = 1.0\n    b = np.zeros(n, dtype=np.float64)\n    b[-1] = 1.0\n    pi = np.linalg.solve(A, b)\n    assert np.all(pi >= -1e-12)\n    return pi / pi.sum()\n\n\ndef absorbing_fill_probability(n_queue_levels: int = 5, p_fill_step: float = 0.55) -> np.ndarray:\n    \"\"\"\n    Transient states 1..K represent shares ahead in queue;\n    Absorbing state F (index 0): our resting limit order fills!\n    Absorbing state A (index K+1): price moves away adversely (missed fill).\n    From transient state i in 1..K: moves to i-1 (toward fill) w.p. p_fill_step,\n    or to i+1 (queue grows / adverse) w.p. 1 - p_fill_step.\n    \"\"\"\n    K = n_queue_levels\n    Q = np.zeros((K, K), dtype=np.float64)\n    r_fill = np.zeros(K, dtype=np.float64)\n    q_back = 1.0 - p_fill_step\n\n    for i in range(K):\n        if i == 0:\n            r_fill[i] = p_fill_step\n        else:\n            Q[i, i - 1] = p_fill_step\n        if i < K - 1:\n            Q[i, i + 1] = q_back\n        # Note: at i == K-1, moving to K+1 enters absorbing state A (0 fill prob)\n\n    # Fundamental matrix N = (I - Q)^(-1); hitting prob h = N @ r_fill\n    h = np.linalg.solve(np.eye(K) - Q, r_fill)\n    return h\n\n\nif __name__ == \"__main__\":\n    # 2-state Volatility Regime Transition Matrix\n    P_vol = np.array([\n        [0.98, 0.02],  # Low-vol -> stays 98%, jumps to High-vol 2%\n        [0.10, 0.90],  # High-vol -> reverts to Low-vol 10%, stays 90%\n    ], dtype=np.float64)\n    pi = stationary_distribution(P_vol)\n    # Analytical: pi_0 = 0.10 / (0.02 + 0.10) = 5/6, pi_1 = 1/6\n    assert np.allclose(pi, [5.0 / 6.0, 1.0 / 6.0], atol=1e-12)\n    assert np.allclose(pi @ P_vol, pi, atol=1e-12)\n\n    evals = np.sort(np.abs(np.linalg.eigvals(P_vol)))[::-1]\n    spectral_gap = 1.0 - float(evals[1])\n    print(\"Stationary regime probs [Low, High]:\", np.round(pi, 4), \"| Spectral gap:\", f\"{spectral_gap:.4f}\")\n\n    fill_probs = absorbing_fill_probability(n_queue_levels=5, p_fill_step=0.55)\n    print(\"Fill probability by queue depth (1..5):\", np.round(fill_probs, 4))\n    assert np.all(np.diff(fill_probs) < 0), \"Deeper queue position must strictly reduce fill probability\"\n",
+  "antigravityBuildPrompt": "Build a production-grade Markov Regime & LOB Queue Absorption Engine in Python 3.12 + NumPy with strict invariants: verify row-stochasticity (`sum == 1`), compute stationary distributions and spectral gaps (`1 - |lambda_2|`), solve exact fundamental matrix `(I - Q)^(-1)` fill probabilities and expected time-to-fill, and validate against Monte Carlo trajectories.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "For a 2-state volatility regime Markov chain with $P_{00} = 0.98$ (Low-Vol) and $P_{11} = 0.90$ (High-Vol), what is the long-run stationary probability $\\pi_1$ of being in the High-Vol regime?",
+      "options": [
+        "$0.02$",
+        "$1/6 \\approx 0.1667$, from $\\pi_1 = \\frac{P_{01}}{P_{01} + P_{10}} = \\frac{0.02}{0.02 + 0.10}$",
+        "$0.50$",
+        "$0.90$"
+      ],
+      "correctIndex": 1,
+      "explanation": "Detailed balance $\\pi_0 P_{01} = \\pi_1 P_{10}$ with $\\pi_0 + \\pi_1 = 1$ gives $\\pi_1 = \\frac{0.02}{0.02 + 0.10} = \\frac{1}{6}$."
+    },
+    {
+      "id": "q2",
+      "stem": "What does a small spectral gap $1 - |\\lambda_2|$ in a transition matrix $P$ indicate?",
+      "options": [
+        "The chain is non-stochastic.",
+        "Regimes are highly persistent and the distribution converges slowly toward stationary equilibrium $\\boldsymbol{\\pi}$.",
+        "The chain has no stationary distribution.",
+        "Every state transitions uniformly on every step."
+      ],
+      "correctIndex": 1,
+      "explanation": "Transient deviations from $\\boldsymbol{\\pi}$ decay as $|\\lambda_2|^n$. When $|\\lambda_2|$ is close to $1$ (small spectral gap), regimes are sticky and mixing is slow."
+    },
+    {
+      "id": "q3",
+      "stem": "In an absorbing Markov chain with transient-to-transient submatrix $Q$ and transient-to-target vector $\\mathbf{r}$, what does the matrix $(I - Q)^{-1}$ (the fundamental matrix $N$) represent?",
+      "options": [
+        "$N_{ij}$ is the expected number of steps the process spends in transient state $j$ before absorption, starting from state $i$.",
+        "The stationary distribution of the entire chain.",
+        "The covariance matrix of transition steps.",
+        "The inverse of the absorbing transition probabilities."
+      ],
+      "correctIndex": 0,
+      "explanation": "Expanding the Neumann series $(I - Q)^{-1} = I + Q + Q^2 + \\dots$ sums the expected visits to state $j$ at step $0, 1, 2, \\dots$ prior to hitting an absorbing state."
+    }
+  ]
+}

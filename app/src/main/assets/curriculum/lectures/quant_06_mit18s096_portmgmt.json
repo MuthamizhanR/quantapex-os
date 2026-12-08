@@ -1,0 +1,51 @@
+{
+  "id": "quant_06_mit18s096_portmgmt",
+  "coreNotesMarkdown": "## Core Mathematical & Microstructure Notes\n\n### 1. Grinold-Kahn Fundamental Law of Active Management\nExpected risk-adjusted outperformance (Information Ratio $\\text{IR} = \\frac{\\mathbb{E}[r_{\\text{active}}]}{\\sigma_{\\text{active}}}$) scales with forecasting skill (Information Coefficient $\\text{IC} = \\text{Corr}(\\alpha, r)$), independent bet breadth $BR$, and implementation efficiency (Transfer Coefficient $TC \\in [0, 1]$):\n$$\\text{IR} \\approx TC \\cdot \\text{IC} \\cdot \\sqrt{BR}$$\nDoubling cross-sectional breadth or rebalance frequency only helps if bets are genuinely independent **and** transaction costs do not consume the gross edge.\n\n### 2. Turnover Drag, Half-Spread & Non-Linear Market Impact\nRebalancing from $w_{t-1}$ to $w_t$ incurs linear half-spread + fee drag plus non-linear temporary/permanent price impact (typically $\\propto |\\Delta w|^{3/2}$ or quadratic $\\eta (\\Delta w)^2$ in Almgren-Chriss):\n$$\\text{Cost}_t = \\sum_{i=1}^{N} \\left( c_{\\text{bps}} |\\Delta w_{t,i}| + \\eta_i (\\Delta w_{t,i})^2 \\right)$$\nBecause fast alpha signals decay quickly while trading costs scale with turnover, naive mark-to-target rebalancing destroys net Sharpe.\n\n### 3. Optimal Trade Smoothing / No-Trade Buffer\nSolving the dynamic Bellman / multi-period quadratic control problem with quadratic turnover cost $\\frac{\\lambda_{\\text{tc}}}{2}\\|w_t - w_{t-1}\\|_2^2$ yields an **exponentially smoothed** target tracking rule:\n$$w_t = (1 - \\kappa) w_{t-1} + \\kappa\\, w_t^{\\text{aim}}$$\nWith linear costs ($L_1$ penalty), optimal policy creates a **no-trade zone**: do not trade unless $|w_t^* - w_{t-1}| > \\tau_{\\text{band}}$. Both sharply cut turnover while sacrificing minimal gross alpha.",
+  "syllabusPoints": [
+    "Apply the Grinold-Kahn Fundamental Law IR = TC * IC * sqrt(BR) to evaluate strategy capacity",
+    "Model linear half-spread + fee bps and quadratic/square-root market impact costs",
+    "Derive and simulate optimal trade smoothing and L1 no-trade buffer bands",
+    "Measure net-of-cost Sharpe and break-even AUM capacity under alpha decay"
+  ],
+  "starterLabTitle": "Turnover-Penalized Rebalancing & Grinold-Kahn Net Sharpe Simulator",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script\nimport numpy as np\n\n\ndef simulate_rebalance(alphas: np.ndarray, fwd_rets: np.ndarray,\n                       smooth_k: float, cost_bps: float, impact_eta: float) -> tuple[float, float, float]:\n    T, N = alphas.shape\n    w = np.zeros(N)\n    net_rets = np.empty(T)\n    turnovers = np.empty(T)\n    for t in range(T):\n        # Target dollar-neutral normalized signal\n        aim = alphas[t] - np.mean(alphas[t])\n        aim /= (np.sum(np.abs(aim)) + 1e-12)\n        w_new = (1.0 - smooth_k) * w + smooth_k * aim\n        dw = w_new - w\n        to = float(np.sum(np.abs(dw)))\n        cost = (cost_bps * 1e-4) * to + impact_eta * float(np.sum(dw * dw))\n        net_rets[t] = float(np.dot(w_new, fwd_rets[t])) - cost\n        turnovers[t] = to\n        w = w_new\n    sharpe = float(np.mean(net_rets) / (np.std(net_rets) + 1e-12)) * np.sqrt(252)\n    return sharpe, float(np.mean(turnovers)), float(np.sum(net_rets))\n\n\nif __name__ == \"__main__\":\n    rng = np.random.default_rng(55)\n    T, N = 600, 30\n    # Persistent decaying alpha (autocorr=0.85) + noisy returns (IC ~ 0.05)\n    alphas = np.zeros((T, N))\n    for t in range(1, T):\n        alphas[t] = 0.85 * alphas[t - 1] + rng.normal(0.0, 0.5, size=N)\n    fwd_rets = 0.0012 * alphas + rng.normal(0.0, 0.015, size=(T, N))\n\n    sh_fast, to_fast, pnl_fast = simulate_rebalance(alphas, fwd_rets, smooth_k=1.0, cost_bps=12.0, impact_eta=0.02)\n    sh_smooth, to_smooth, pnl_smooth = simulate_rebalance(alphas, fwd_rets, smooth_k=0.25, cost_bps=12.0, impact_eta=0.02)\n\n    print(f\"Full Rebalance (k=1.00): NetSharpe={sh_fast:.2f}, AvgTurnover={to_fast:.3f}, NetPnL={pnl_fast:.3f}\")\n    print(f\"Smoothed Trade (k=0.25): NetSharpe={sh_smooth:.2f}, AvgTurnover={to_smooth:.3f}, NetPnL={pnl_smooth:.3f}\")\n    assert to_smooth < to_fast * 0.5\n    assert sh_smooth > sh_fast\n",
+  "antigravityBuildPrompt": "Build a multi-period portfolio execution & cost-aware optimizer in Python 3.12 + NumPy combining expected alpha decay, linear spread fees, and square-root market impact. Compare full rebalance vs no-trade-zone thresholding vs exponential smoothing across varying AUM scales, outputting net Sharpe, realized turnover, IC/IR, and capacity curves with pytest verification.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "According to Grinold-Kahn (IR = TC * IC * sqrt(BR)), if a manager has IC = 0.04, TC = 0.80, and BR = 100 independent bets per year, what is the expected annualized IR?",
+      "options": [
+        "0.032",
+        "0.320",
+        "3.200",
+        "0.400"
+      ],
+      "correctIndex": 1,
+      "explanation": "IR = 0.80 * 0.04 * sqrt(100) = 0.80 * 0.04 * 10 = 0.32."
+    },
+    {
+      "id": "q2",
+      "stem": "Why does an L1 transaction cost penalty (c * ||w_t - w_{t-1}||_1) produce a 'no-trade zone' around current holdings?",
+      "options": [
+        "Because L1 cost is non-differentiable at zero delta_w; small alpha deviations whose marginal utility is < c do not justify crossing the bid-ask spread",
+        "Because L1 forces all portfolio weights to 0",
+        "Because square-root impact is linear at zero",
+        "It violates dollar neutrality"
+      ],
+      "correctIndex": 0,
+      "explanation": "The subgradient of |w_t - w_{t-1}| at 0 spans [-c, +c]; whenever marginal alpha-risk gradient lies inside [-c, +c], the optimal trade is identically 0."
+    },
+    {
+      "id": "q3",
+      "stem": "When does doubling rebalance frequency FAIL to increase realized breadth BR by 2x?",
+      "options": [
+        "When alpha signals and return horizons are strongly autocorrelated across adjacent bars",
+        "When transaction costs are zero",
+        "When assets are uncorrelated",
+        "When weights sum to zero"
+      ],
+      "correctIndex": 0,
+      "explanation": "Breadth BR counts truly independent active bets; resampling a slow persistent signal faster adds correlated observations, not independent breadth."
+    }
+  ]
+}

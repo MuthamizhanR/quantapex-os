@@ -1,0 +1,46 @@
+[
+  {
+    "moduleId": "py_internals_01",
+    "version": 1,
+    "title": "CPython 3.12 Internals, Memory Layout & Algorithmic Complexity",
+    "category": "TRACK_PY",
+    "difficulty": "INSTITUTIONAL",
+    "questionCount": 15,
+    "description": "64-bit ARM64 PyObject headers, reference counting, dis bytecode opcodes, NumPy strides, Numba @njit lowering, and O(log M) LOB data structures.",
+    "isBundled": true,
+    "remoteUrl": null
+  },
+  {
+    "moduleId": "quant_math_01",
+    "version": 1,
+    "title": "Quantitative Linear Algebra, Bayesian Inference & Stochastic Processes",
+    "category": "TRACK_MATH",
+    "difficulty": "JANE STREET / MIT",
+    "questionCount": 15,
+    "description": "Orthogonal projections, SVD covariance denoising, positive definiteness, sequential Bayesian odds, Markov stationary distributions, and Ito calculus.",
+    "isBundled": true,
+    "remoteUrl": null
+  },
+  {
+    "moduleId": "ml_scratch_01",
+    "version": 1,
+    "title": "Reverse-Mode Autograd, Matrix Jacobians & Purged Time-Series ML",
+    "category": "TRACK_ML",
+    "difficulty": "KARPATHY / BLOOMBERG",
+    "questionCount": 15,
+    "description": "Analytical backpropagation gradients, Kaiming initialization, BatchNorm temporal leakage, causal attention masks, and embargoed walk-forward validation.",
+    "isBundled": true,
+    "remoteUrl": null
+  },
+  {
+    "moduleId": "microstruct_01",
+    "version": 1,
+    "title": "Limit Order Book Microstructure, Adverse Selection & Ergodic Kelly",
+    "category": "TRACK_QUANT",
+    "difficulty": "PROP DESK / HFT",
+    "questionCount": 15,
+    "description": "Volume-weighted microprice, Order Flow Imbalance (OFI), Glosten-Milgrom & Avellaneda-Stoikov quoting, fractional Kelly ruin bounds, and Deflated Sharpe Ratio.",
+    "isBundled": true,
+    "remoteUrl": null
+  }
+]

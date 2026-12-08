@@ -1,0 +1,51 @@
+{
+  "id": "ml_03_karpathy_mlp",
+  "coreNotesMarkdown": "## Core Mathematical & Microstructure Notes\n\n### 1. Distributed Embedding Lookups & Bengio MLP Architecture\nTabular one-hot bigram models scale exponentially as $V^k$ for context length $k$. Following Bengio et al. (2003), we project each discrete state $s_{t-j}$ into a dense low-dimensional embedding $C[s_{t-j}] \\in \\mathbb{R}^d$, concatenate the $k$ vectors into $x_{\\text{emb}} \\in \\mathbb{R}^{B \\times (kd)}$, and pass through a non-linear hidden layer:\n$$h = \\tanh(x_{\\text{emb}} W_1 + b_1), \\qquad z = h W_2 + b_2$$\nIndexing $C[\\text{idx}]$ is mathematically identical to multiplying a sparse one-hot matrix by $C$, avoiding $O(V)$ wasted multiplications.\n\n### 2. Mini-Batch Stochastic Gradient Variance\nFull-batch GD computes the exact empirical gradient over $N$ bars; mini-batch SGD of size $B$ introduces unbiased gradient noise with variance scaling as $O(1/B)$:\n$$\\text{Var}(\\hat{g}_{\\mathcal{B}}) \\approx \\frac{\\Sigma_g}{B}$$\nSmall batches act as implicit flat-minima regularization, while decaying learning rates $\\eta_t$ quench variance near convergence.\n\n### 3. Learning-Rate Range Finding & Decay Schedules\nBefore training, sweeping $\\eta$ exponentially (e.g., $10^{-4} \\to 10^0$) over a few hundred steps reveals the stable descent valley—choose $\\eta_{\\max}$ just below the divergence inflection, then apply cosine or step decay $\\eta_t = \\eta_{\\min} + \\frac{1}{2}(\\eta_{\\max} - \\eta_{\\min})(1 + \\cos(\\pi t / T))$.\n\n### 4. Chronological Split Discipline in Financial Time Series\nUnlike shuffled text tokens, financial tick sequences exhibit regime non-stationarity and autocorrelation. **Never** randomly shuffle `(X, Y)` before splitting train/val/test—random shuffling leaks future volatility regimes and overlapping microstructure states into validation metrics. Always enforce `t_train_end < t_val_start < t_test_start`.",
+  "syllabusPoints": [
+    "Implement dense embedding concatenation C[X] for multi-step sequential contexts",
+    "Code full forward and backward MLP passes in pure NumPy with mini-batch SGD",
+    "Perform exponential learning-rate range sweeps to diagnose instability thresholds",
+    "Enforce strict chronological train/val/test splits to eliminate regime leakage"
+  ],
+  "starterLabTitle": "Pure-NumPy Bengio Sequence MLP with LR Range Sweep & Chronological Splits",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script\nimport numpy as np\n\n\ndef cross_entropy(logits: np.ndarray, y: np.ndarray) -> tuple[float, np.ndarray]:\n    m = np.max(logits, axis=1, keepdims=True)\n    e = np.exp(logits - m)\n    probs = e / np.sum(e, axis=1, keepdims=True)\n    n = logits.shape[0]\n    loss = float(-np.mean(np.log(probs[np.arange(n), y] + 1e-15)))\n    dlogits = probs\n    dlogits[np.arange(n), y] -= 1.0\n    dlogits /= n\n    return loss, dlogits\n\n\ndef main() -> None:\n    rng = np.random.default_rng(1337)\n    vocab, ctx, emb_dim, hid = 6, 4, 4, 32\n    # Generate synthetic regime-dependent Markov-4 sequence\n    raw = rng.integers(0, vocab, size=5000)\n    for t in range(ctx, len(raw)):\n        if rng.random() < 0.65:\n            raw[t] = (raw[t - 1] + raw[t - 3]) % vocab\n\n    X = np.lib.stride_tricks.sliding_window_view(raw[:-1], ctx)\n    Y = raw[ctx:]\n    # Strict chronological split (no shuffling across boundaries)\n    n1, n2 = int(0.7 * len(X)), int(0.85 * len(X))\n    X_tr, Y_tr = X[:n1], Y[:n1]\n    X_va, Y_va = X[n1:n2], Y[n1:n2]\n\n    C = rng.normal(0, 0.2, size=(vocab, emb_dim))\n    W1 = rng.normal(0, (5 / 3) / np.sqrt(ctx * emb_dim), size=(ctx * emb_dim, hid))\n    b1 = np.zeros(hid)\n    W2 = rng.normal(0, 0.01, size=(hid, vocab))\n    b2 = np.zeros(vocab)\n\n    batch_size = 64\n    for step in range(800):\n        idx = rng.integers(0, len(X_tr), size=batch_size)\n        xb, yb = X_tr[idx], Y_tr[idx]\n        emb = C[xb].reshape(batch_size, -1)\n        h = np.tanh(emb @ W1 + b1)\n        logits = h @ W2 + b2\n        loss, dlogits = cross_entropy(logits, yb)\n\n        # Analytical backward pass\n        dW2 = h.T @ dlogits\n        db2 = dlogits.sum(axis=0)\n        dh = dlogits @ W2.T\n        dz1 = (1.0 - h * h) * dh\n        dW1 = emb.T @ dz1\n        db1 = dz1.sum(axis=0)\n        demb = (dz1 @ W1.T).reshape(batch_size, ctx, emb_dim)\n\n        lr = 0.25 if step < 500 else 0.05\n        W2 -= lr * dW2\n        b2 -= lr * db2\n        W1 -= lr * dW1\n        b1 -= lr * db1\n        np.add.at(C, xb, -lr * demb)\n\n    va_emb = C[X_va].reshape(len(X_va), -1)\n    va_logits = np.tanh(va_emb @ W1 + b1) @ W2 + b2\n    va_loss, _ = cross_entropy(va_logits, Y_va)\n    print(f\"Uniform baseline={np.log(vocab):.4f} | Chronological Val NLL={va_loss:.4f}\")\n    assert va_loss < np.log(vocab) - 0.15\n\n\nif __name__ == \"__main__\":\n    main()\n",
+  "antigravityBuildPrompt": "Build a pure Python 3.12 + NumPy Bengio-style sequential MLP predicting quantized future order-flow states from the past K ticks. Implement exact forward/backward passes for embedding lookup, tanh hidden layers, cosine learning-rate annealing, and an automated LR range finder. Enforce strict chronological train/val/test boundaries with unit tests checking zero cross-boundary sample overlap.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "Why is indexing embedding matrix C[idx] preferred over multiplying one_hot(idx) @ C?",
+      "options": [
+        "One-hot matmul gives a different numerical gradient",
+        "Row indexing is mathematically identical to one-hot matmul while avoiding O(V) zero multiplications and memory allocation",
+        "Embedding rows cannot be updated with SGD",
+        "Indexing automatically applies LayerNorm to the embeddings"
+      ],
+      "correctIndex": 1,
+      "explanation": "Multiplying a one-hot vector by C extracts one row of C; direct indexing achieves the identical forward result and sparse backward scatter without wasting O(V) compute."
+    },
+    {
+      "id": "q2",
+      "stem": "Why must financial tick datasets NEVER be randomly shuffled before splitting into train, validation, and test sets?",
+      "options": [
+        "Shuffling breaks NumPy array C-order strides",
+        "Random shuffling leaks contemporaneous volatility regimes and autocorrelated microstructure patterns from future into train",
+        "Cross-entropy loss requires sorted target indices",
+        "Mini-batch variance drops to zero when shuffled"
+      ],
+      "correctIndex": 1,
+      "explanation": "Financial time series are autocorrelated and non-stationary; random splits allow future states adjacent in time to appear in training, severely inflating apparent OOS accuracy."
+    },
+    {
+      "id": "q3",
+      "stem": "How does mini-batch gradient estimation variance scale with mini-batch size B?",
+      "options": [
+        "Linearly as O(B)",
+        "Inversely as O(1/B)",
+        "Exponentially as O(e^-B)",
+        "It is independent of B"
+      ],
+      "correctIndex": 1,
+      "explanation": "Assuming weakly correlated samples within a mini-batch, the variance of the sample-mean gradient scales as Sigma_g / B."
+    }
+  ]
+}

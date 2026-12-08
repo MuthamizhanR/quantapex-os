@@ -1,0 +1,51 @@
+{
+  "id": "math_05_strang_geometry",
+  "coreNotesMarkdown": "## Core Architecture / Derivation: Column Space Geometry of $A\\mathbf{x} = \\mathbf{b}$\n\nGilbert Strang's central insight in MIT 18.06 is that $A\\mathbf{x} = \\mathbf{b}$ has two complementary geometric interpretations—and the **Column Picture** is the foundation of payoff replication, hedging, and linear regression.\n\n### 1. Row Picture vs Column Picture\nGiven $A \\in \\mathbb{R}^{M \\times N}$:\n- **Row picture**: Intersection of $M$ hyperplanes in $\\mathbb{R}^N$.\n- **Column picture**: Finding weights $x_1, \\dots, x_N$ to synthesize target vector $\\mathbf{b} \\in \\mathbb{R}^M$ as a linear combination of the columns of $A$:\n$$x_1 \\mathbf{a}_1 + x_2 \\mathbf{a}_2 + \\dots + x_N \\mathbf{a}_N = \\mathbf{b}.$$\n\n### 2. The Four Fundamental Subspaces of $A$ ($M \\times N$, rank $r$)\n1. **Column Space $C(A) \\subseteq \\mathbb{R}^M$** (dim $r$): All replicable payoff/target vectors $\\mathbf{b} = A\\mathbf{x}$. $A\\mathbf{x} = \\mathbf{b}$ is solvable **iff** $\\mathbf{b} \\in C(A)$.\n2. **Nullspace $N(A) \\subseteq \\mathbb{R}^N$** (dim $N - r$): All self-financing/zero-payoff portfolios $A\\mathbf{x} = \\mathbf{0}$ (redundant hedging symmetries).\n3. **Row Space $C(A^\\top) \\subseteq \\mathbb{R}^N$** (dim $r$): Orthogonal complement of $N(A)$.\n4. **Left Nullspace $N(A^\\top) \\subseteq \\mathbb{R}^M$** (dim $M - r$): Orthogonal complement of $C(A)$—all residual errors $\\mathbf{e} = \\mathbf{b} - A\\hat{\\mathbf{x}}$ unreachable by columns of $A$ (**incomplete-market unhedgeable risk**).\n\n### 3. Financial Payoff Replication ($S\\mathbf{w} = \\mathbf{p}$)\nLet columns of $S \\in \\mathbb{R}^{M \\times N}$ be the state-by-state payoffs of $N$ tradable securities across $M$ future market states:\n- **Complete market**: $\\text{rank}(S) = M$, so $C(S) = \\mathbb{R}^M$ (every derivative payoff $\\mathbf{p}$ is exactly replicable).\n- **Incomplete market** ($M > N$): $C(S)$ is a proper subspace; exact replication fails unless $\\mathbf{p} \\in C(S)$, leaving orthogonal residual $\\mathbf{p}_{\\perp} \\in N(S^\\top)$.",
+  "syllabusPoints": [
+    "Contrast the row-intersection picture and column-combination picture of linear systems Ax = b.",
+    "Characterize all Four Fundamental Subspaces (Column Space, Nullspace, Row Space, Left Nullspace) and their orthogonality relationships.",
+    "Model contingent claim replication S w = p and identify exact vs incomplete-market unhedgeable residuals.",
+    "Solve exact replication and detect redundant securities (non-trivial Nullspace N(S)) using Gaussian elimination / RREF."
+  ],
+  "starterLabTitle": "Payoff Replication & Fundamental Subspaces Rank/Nullspace Solver",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script (no external network required)\nimport numpy as np\n\n\ndef analyze_replication(payoff_matrix: np.ndarray, target_claim: np.ndarray, tol: float = 1e-10) -> None:\n    \"\"\"Analyze exact payoff replication S @ w = p and Fundamental Subspace dimensions.\"\"\"\n    M, N = payoff_matrix.shape\n    U, s, Vt = np.linalg.svd(payoff_matrix, full_matrices=True)\n    rank = int(np.sum(s > tol))\n\n    # Solve least-squares weights and check if target_claim lies in C(S)\n    w_hat, _, _, _ = np.linalg.lstsq(payoff_matrix, target_claim, rcond=None)\n    residual = target_claim - payoff_matrix @ w_hat\n    res_norm = float(np.linalg.norm(residual))\n    in_column_space = res_norm < 1e-9\n\n    # Nullspace basis N(S): last (N - rank) rows of Vt\n    nullspace_basis = Vt[rank:, :].T\n    # Left nullspace N(S^T): last (M - rank) columns of U\n    left_null_basis = U[:, rank:]\n\n    print(f\"Payoff Matrix S: shape=({M}, {N}), rank={rank}\")\n    print(f\"dim C(S)={rank}, dim N(S)={N - rank}, dim N(S^T)={M - rank}\")\n    print(f\"Replicating weights w_hat: {np.round(w_hat, 4)}\")\n    print(f\"Target in C(S)? {in_column_space} | Residual norm ||e||={res_norm:.2e}\")\n\n    # Fundamental Theorem check: residual lies in N(S^T), orthogonal to C(S)\n    assert np.allclose(payoff_matrix.T @ residual, 0.0, atol=1e-10)\n    if nullspace_basis.shape[1] > 0:\n        assert np.allclose(payoff_matrix @ nullspace_basis, 0.0, atol=1e-10)\n    if left_null_basis.shape[1] > 0:\n        assert np.allclose(left_null_basis.T @ payoff_matrix, 0.0, atol=1e-10)\n\n\nif __name__ == \"__main__\":\n    # 4 market states, 3 assets (Cash, Underlying S, Call(K=100))\n    states_S = np.array([80.0, 95.0, 105.0, 120.0])\n    cash = np.ones(4)\n    call_100 = np.maximum(states_S - 100.0, 0.0)\n    S = np.column_stack([cash, states_S, call_100])\n\n    # Put(K=100) via Put-Call Parity lies EXACTLY in C(S)!\n    put_100 = np.maximum(100.0 - states_S, 0.0)\n    print(\"=== Case 1: Replicating Put(100) via Cash + Stock + Call(100) ===\")\n    analyze_replication(S, put_100)\n\n    # Digital payoff across 4 states cannot be perfectly spanned by 3 assets\n    digital = np.array([0.0, 0.0, 1.0, 1.0])\n    print(\"\\n=== Case 2: Incomplete-market Digital Claim ===\")\n    analyze_replication(S, digital)\n",
+  "antigravityBuildPrompt": "Build a production-grade Market Completeness & Fundamental Subspace Analyzer in Python 3.12 + NumPy with strict invariants: compute all four fundamental subspaces of an $M \\times N$ state-payoff matrix via SVD, verify Put-Call parity exact replication residuals < 1e-12, flag redundant nullspace portfolios, and quantify unhedgeable left-nullspace variance.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "In the Column Picture, when does the linear payoff replication system $S\\mathbf{w} = \\mathbf{p}$ have an exact solution $\\mathbf{w}$?",
+      "options": [
+        "Whenever $S$ has more rows than columns ($M > N$).",
+        "If and only if the target payoff vector $\\mathbf{p}$ lies inside the column space $C(S)$.",
+        "Whenever $\\mathbf{p}$ lies in the nullspace $N(S)$.",
+        "Only when $S$ is a diagonal matrix."
+      ],
+      "correctIndex": 1,
+      "explanation": "$S\\mathbf{w}$ is literally a linear combination of the columns of $S$. Therefore an exact $\\mathbf{w}$ exists iff $\\mathbf{p} \\in C(S)$."
+    },
+    {
+      "id": "q2",
+      "stem": "If an $M \\times N$ security payoff matrix $S$ has rank $r < N$, what is the financial meaning of a non-zero vector $\\mathbf{z} \\in N(S)$?",
+      "options": [
+        "$\\mathbf{z}$ is a portfolio with zero payoff across all $M$ modeled future states (a redundant combination / potential law-of-one-price check).",
+        "$\\mathbf{z}$ is the unique minimum-variance portfolio.",
+        "$\\mathbf{z}$ maximizes expected Sharpe ratio.",
+        "$\\mathbf{z}$ lies in the left nullspace $N(S^\\top)$."
+      ],
+      "correctIndex": 0,
+      "explanation": "$S\\mathbf{z} = \\mathbf{0}$ means portfolio $\\mathbf{z}$ produces zero payoff in every state. Unless its cost is also zero, it signals static arbitrage; otherwise it marks redundant instruments."
+    },
+    {
+      "id": "q3",
+      "stem": "According to Strang's Fundamental Theorem of Linear Algebra, which two pairs of subspaces are orthogonal complements?",
+      "options": [
+        "$C(A) \\perp N(A)$ and $C(A^\\top) \\perp N(A^\\top)$",
+        "$C(A) \\perp N(A^\\top)$ in $\\mathbb{R}^M$, and $C(A^\\top) \\perp N(A)$ in $\\mathbb{R}^N$",
+        "$C(A) \\perp C(A^\\top)$",
+        "$N(A) \\perp N(A^\\top)$"
+      ],
+      "correctIndex": 1,
+      "explanation": "Row space $C(A^\\top)$ and nullspace $N(A)$ are orthogonal complements in $\\mathbb{R}^N$; column space $C(A)$ and left nullspace $N(A^\\top)$ are orthogonal complements in $\\mathbb{R}^M$."
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "id": "quant_02_mit18s096_timeseries",
+  "coreNotesMarkdown": "## Core Mathematical & Microstructure Notes\n\n### 1. Weak Stationarity & Autocorrelation Functions\nA stochastic process $\\{X_t\\}$ is weakly (covariance) stationary if $\\mathbb{E}[X_t] = \\mu$ is constant and $\\gamma(k) = \\text{Cov}(X_t, X_{t-k})$ depends only on lag $k$. Raw asset prices are non-stationary ($I(1)$ unit roots with growing variance $\\propto t$); log-returns $r_t = \\ln(P_t/P_{t-1})$ or cointegrated pair spreads $S_t = y_t - \\beta x_t$ can be stationary ($I(0)$).\n\n### 2. AR(1), ARMA(p,q) & Stability Roots\nAn $\\text{AR}(1)$ process $X_t - \\mu = \\phi(X_{t-1} - \\mu) + \\epsilon_t$ with $\\epsilon_t \\sim (0, \\sigma_\\epsilon^2)$ is covariance-stationary iff $|\\phi| < 1$. Its unconditional variance and autocorrelation are:\n$$\\text{Var}(X_t) = \\frac{\\sigma_\\epsilon^2}{1 - \\phi^2}, \\qquad \\rho(k) = \\phi^{|k|}$$\nNotice how $\\phi = 1$ yields a non-stationary random walk with unbounded variance, while $-1 < \\phi < 1$ decays geometrically.\n\n### 3. Mean-Reversion Half-Life Estimation\nMapping discrete $\\text{AR}(1)$ to the continuous Ornstein-Uhlenbeck process $dX_t = \\theta(\\mu - X_t)dt + \\sigma dW_t$ over step $\\Delta t = 1$ gives $\\phi = e^{-\\theta}$, so the **half-life of mean reversion** is:\n$$t_{1/2} = \\frac{\\ln 2}{\\theta} = -\\frac{\\ln 2}{\\ln \\phi} \\qquad (0 < \\phi < 1)$$\nRegressing $\\Delta X_t = a + b X_{t-1} + \\epsilon_t$ (where $b = \\phi - 1 < 0$) yields $\\hat{t}_{1/2} = -\\ln(2) / \\ln(1 + \\hat{b})$.\n\n### 4. Ljung-Box Residual Portmanteau Check\nAfter fitting an $\\text{ARMA}(p, q)$ model, test whether residual autocorrelations $\\hat{\\rho}_k$ up to lag $m$ are pure white noise via $Q = n(n+2)\\sum_{k=1}^{m} \\frac{\\hat{\\rho}_k^2}{n-k} \\sim \\chi^2_{m - p - q}$.",
+  "syllabusPoints": [
+    "Distinguish I(1) unit-root price series from stationary I(0) spreads and log-returns",
+    "Compute empirical ACF/PACF and fit AR(p) / ARMA coefficients cleanly via OLS/Yule-Walker",
+    "Derive and estimate Ornstein-Uhlenbeck half-life t_{1/2} = -ln(2)/ln(phi) for StatArb pairs",
+    "Apply strictly causal rolling spread z-scores with zero full-sample parameter leakage"
+  ],
+  "starterLabTitle": "AR(1) / OU Mean-Reversion Half-Life & Zero-Leakage Spread Z-Score",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script\nimport numpy as np\n\n\ndef estimate_ar1_halflife(x: np.ndarray) -> tuple[float, float, float]:\n    # Regress x[t] = c + phi * x[t-1] + eps\n    x_lag = x[:-1]\n    x_cur = x[1:]\n    A = np.column_stack([np.ones_like(x_lag), x_lag])\n    c, phi = np.linalg.lstsq(A, x_cur, rcond=None)[0]\n    mu = c / (1.0 - phi) if abs(1.0 - phi) > 1e-8 else 0.0\n    halflife = -np.log(2.0) / np.log(phi) if 0.0 < phi < 1.0 else float(\"inf\")\n    return float(phi), float(mu), float(halflife)\n\n\ndef ljung_box_q(resid: np.ndarray, lags: int = 10) -> float:\n    n = len(resid)\n    r0 = resid - np.mean(resid)\n    denom = float(np.dot(r0, r0))\n    q = 0.0\n    for k in range(1, lags + 1):\n        rk = float(np.dot(r0[k:], r0[:-k])) / denom\n        q += (rk * rk) / (n - k)\n    return n * (n + 2) * q\n\n\nif __name__ == \"__main__\":\n    rng = np.random.default_rng(42)\n    true_phi, true_mu, sigma = 0.92, 1.5, 0.25\n    true_hl = -np.log(2.0) / np.log(true_phi)\n    n = 3000\n    x = np.empty(n)\n    x[0] = true_mu\n    for t in range(1, n):\n        x[t] = true_mu + true_phi * (x[t - 1] - true_mu) + rng.normal(0.0, sigma)\n\n    # Fit strictly on first 1500 bars (OOS discipline)\n    phi_hat, mu_hat, hl_hat = estimate_ar1_halflife(x[:1500])\n    oos = x[1500:]\n    resid_oos = (oos[1:] - mu_hat) - phi_hat * (oos[:-1] - mu_hat)\n    q_stat = ljung_box_q(resid_oos, lags=10)\n    print(f\"True HL={true_hl:.2f} | Est HL={hl_hat:.2f} (phi={phi_hat:.4f}) | OOS Ljung-Box Q={q_stat:.2f}\")\n    assert abs(hl_hat - true_hl) < 1.5\n    assert q_stat < 25.0  # White-noise residuals\n",
+  "antigravityBuildPrompt": "Build a Python 3.12 + NumPy time-series diagnostics engine implementing ACF/PACF, Yule-Walker AR(p), ADF-style unit-root t-statistic, OU half-life estimator, and Ljung-Box Q-test. Wrap it into a causal rolling StatArb mean-reversion signal generator where mean, phi, and volatility are estimated exclusively on rolling trailing windows [t-W, t] with pytest assertions verifying zero future-bar leakage.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "If a stationary spread follows X_t - mu = 0.90*(X_{t-1} - mu) + eps_t on 1-minute bars, what is its mean-reversion half-life?",
+      "options": [
+        "1.11 minutes",
+        "6.58 minutes (-ln(2)/ln(0.90))",
+        "10.00 minutes",
+        "Infinite (unit root)"
+      ],
+      "correctIndex": 1,
+      "explanation": "t_{1/2} = -ln(2)/ln(0.90) = 0.69315 / 0.10536 ≈ 6.58 bars."
+    },
+    {
+      "id": "q2",
+      "stem": "What happens to the unconditional variance of X_t = phi * X_{t-1} + eps_t as |phi| approaches 1?",
+      "options": [
+        "It converges to sigma_eps^2",
+        "It shrinks to zero",
+        "It diverges toward infinity because Var(X) = sigma_eps^2 / (1 - phi^2)",
+        "It oscillates deterministically"
+      ],
+      "correctIndex": 2,
+      "explanation": "A root on the unit circle (phi=1) creates an I(1) random walk whose variance grows linearly with time t rather than converging to a finite stationary bound."
+    },
+    {
+      "id": "q3",
+      "stem": "What does a large Ljung-Box Q-statistic on OOS AR(1) residuals indicate?",
+      "options": [
+        "The residuals are perfectly Gaussian white noise",
+        "Significant unmodeled serial autocorrelation remains in the residuals (lag order p or q is misspecified)",
+        "The spread has zero transaction costs",
+        "The half-life is negative"
+      ],
+      "correctIndex": 1,
+      "explanation": "Ljung-Box sums squared residual autocorrelations; high Q rejects the white-noise null, signaling leftover predictable structure."
+    }
+  ]
+}

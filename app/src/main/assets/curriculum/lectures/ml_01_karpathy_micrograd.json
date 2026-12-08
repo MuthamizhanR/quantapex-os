@@ -1,0 +1,51 @@
+{
+  "id": "ml_01_karpathy_micrograd",
+  "coreNotesMarkdown": "## Core Mathematical & Microstructure Notes\n\n### 1. Dynamic Computation Graphs & Reverse-Mode Autodiff\nEvery scalar neural network forward pass evaluates a directed acyclic graph (DAG) $G=(V,E)$ of elementary unary and binary primitives ($+, \\times, x^p, \\exp, \\tanh, \\text{ReLU}$). Reverse-mode automatic differentiation computes $\\frac{\\partial \\mathcal{L}}{\\partial v}$ for every node $v \\in V$ in a single backward sweep in $O(|E|)$ time—independent of parameter count $P$, unlike forward-mode ($O(P|E|)$) or centered finite differences ($O(P|E|)$).\n\n### 2. Multivariate Chain Rule & Fan-Out Accumulation\nIf node $u$ feeds multiple downstream consumers $v_1, \\dots, v_k$, the total derivative is the sum over all outgoing edges:\n$$\\frac{\\partial \\mathcal{L}}{\\partial u} = \\sum_{v \\in \\text{children}(u)} \\frac{\\partial \\mathcal{L}}{\\partial v} \\cdot \\frac{\\partial v}{\\partial u}$$\nThis is why backward closures **must** use `+=` (`self.grad += ...`) rather than `=`. Overwriting `.grad` silently drops gradient paths whenever a weight or intermediate residual is reused (e.g., $x + x$ or residual skip connections).\n\n### 3. Local Adjoints of Core Primitives\n- Addition $c = a + b$: $\\frac{\\partial c}{\\partial a} = 1,\\; \\frac{\\partial c}{\\partial b} = 1$ (gradient router).\n- Multiplication $c = a \\cdot b$: $\\frac{\\partial c}{\\partial a} = b,\\; \\frac{\\partial c}{\\partial b} = a$ (gradient switcher/scaler).\n- Power $c = a^p$: $\\frac{\\partial c}{\\partial a} = p\\,a^{p-1}$.\n- Hyperbolic tangent $t = \\tanh(a) = \\frac{e^{2a}-1}{e^{2a}+1}$: $\\frac{dt}{da} = 1 - t^2$.\n- ReLU $r = \\max(0, a)$: $\\frac{dr}{da} = \\mathbb{I}[a > 0]$.\n\n### 4. Topological Ordering & Quant Verification\nBefore invoking backward closures, `topo` sorts the DAG via post-order DFS so every child's `grad` is fully accumulated before its parent's `_backward()` runs. In quantitative alpha modeling (e.g., non-linear order-book imbalance response), every custom autograd op must pass a centered finite-difference Jacobian check:\n$$\\left|\\frac{f(\\theta + h) - f(\\theta - h)}{2h} - \\nabla_\\theta f\\right| < 10^{-6}$$\nbefore trusting gradient descent updates.",
+  "syllabusPoints": [
+    "Construct a scalar Value node storing data, grad, _prev children, and _backward closure",
+    "Implement post-order DFS topological sorting for arbitrary DAG reverse-mode traversal",
+    "Enforce += gradient accumulation to handle fan-out and residual reuse without gradient loss",
+    "Verify analytical gradients against centered finite differences on a non-linear alpha MLP"
+  ],
+  "starterLabTitle": "Bare-Metal Micrograd Scalar DAG & Finite-Difference Verifier",
+  "starterLabPythonCode": "# Runnable Python 3.12 script (stdlib only)\nimport math\nimport random\n\n\nclass Value:\n    def __init__(self, data: float, _children: tuple = (), _op: str = \"\"):\n        self.data = float(data)\n        self.grad = 0.0\n        self._backward = lambda: None\n        self._prev = set(_children)\n        self._op = _op\n\n    def __add__(self, other):\n        other = other if isinstance(other, Value) else Value(other)\n        out = Value(self.data + other.data, (self, other), \"+\")\n\n        def _backward():\n            self.grad += out.grad\n            other.grad += out.grad\n\n        out._backward = _backward\n        return out\n\n    def __mul__(self, other):\n        other = other if isinstance(other, Value) else Value(other)\n        out = Value(self.data * other.data, (self, other), \"*\")\n\n        def _backward():\n            self.grad += other.data * out.grad\n            other.grad += self.data * out.grad\n\n        out._backward = _backward\n        return out\n\n    def __pow__(self, power: float):\n        out = Value(self.data ** power, (self,), f\"**{power}\")\n\n        def _backward():\n            self.grad += (power * (self.data ** (power - 1.0))) * out.grad\n\n        out._backward = _backward\n        return out\n\n    def tanh(self):\n        t = math.tanh(self.data)\n        out = Value(t, (self,), \"tanh\")\n\n        def _backward():\n            self.grad += (1.0 - t * t) * out.grad\n\n        out._backward = _backward\n        return out\n\n    def __neg__(self):\n        return self * -1.0\n\n    def __sub__(self, other):\n        return self + (-other)\n\n    def __radd__(self, other):\n        return self + other\n\n    def __rmul__(self, other):\n        return self * other\n\n    def backward(self):\n        topo, visited = [], set()\n\n        def build(v):\n            if v not in visited:\n                visited.add(v)\n                for child in v._prev:\n                    build(child)\n                topo.append(v)\n\n        build(self)\n        self.grad = 1.0\n        for node in reversed(topo):\n            node._backward()\n\n\ndef predict_imbalance_edge(x1: Value, x2: Value, w1: Value, w2: Value, b: Value) -> Value:\n    # Non-linear microstructure interaction: tanh(w1*x1 + w2*x2 + b) + 0.5*(w1*x1)*(w2*x2)\n    h1 = w1 * x1\n    h2 = w2 * x2\n    return (h1 + h2 + b).tanh() + 0.5 * h1 * h2\n\n\nif __name__ == \"__main__\":\n    random.seed(42)\n    x1, x2 = Value(0.65), Value(-0.30)\n    w1, w2, b = Value(1.2), Value(-0.8), Value(0.15)\n    loss = (predict_imbalance_edge(x1, x2, w1, w2, b) - 0.4) ** 2\n    loss.backward()\n\n    h = 1e-6\n    for name, param in [(\"w1\", w1), (\"w2\", w2), (\"b\", b)]:\n        orig = param.data\n        param.data = orig + h\n        f_plus = (predict_imbalance_edge(x1, x2, w1, w2, b).data - 0.4) ** 2\n        param.data = orig - h\n        f_minus = (predict_imbalance_edge(x1, x2, w1, w2, b).data - 0.4) ** 2\n        param.data = orig\n        fd_grad = (f_plus - f_minus) / (2.0 * h)\n        err = abs(fd_grad - param.grad)\n        assert err < 1e-7, f\"Grad mismatch for {name}: {err}\"\n        print(f\"{name}: analytic={param.grad:+.8f}, finite_diff={fd_grad:+.8f}, err={err:.2e}\")\n",
+  "antigravityBuildPrompt": "Implement a standalone Python 3.12 reverse-mode scalar and 2D-NumPy tensor autograd engine (`Value` and `Tensor`) supporting +, *, matmul, log, exp, tanh, and ReLU with topological DAG traversal and zero-allocation gradient accumulation. Add a training script fitting a 2-layer MLP on synthetic order-book imbalance and spread features under a strict chronological split, plus pytest unit tests asserting fan-out gradient accumulation (`x + x`, `x * x`) and centered finite-difference Jacobian agreement within 1e-7.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "Why must backward closures in a reverse-mode autograd engine accumulate gradients with `+=` instead of `=`?",
+      "options": [
+        "To prevent Python garbage collection from freeing intermediate nodes",
+        "Because a node with fan-out > 1 receives additive sensitivity contributions along every outgoing DAG edge per the multivariate chain rule",
+        "Because floating-point multiplication is non-associative in IEEE-754",
+        "To automatically implement L2 weight decay during backpropagation"
+      ],
+      "correctIndex": 1,
+      "explanation": "By the multivariate chain rule, dL/du = sum_{v in children(u)} (dL/dv)(dv/du). Using `=` overwrites earlier paths and silently drops gradients whenever an operand or weight is reused."
+    },
+    {
+      "id": "q2",
+      "stem": "In reverse-mode autodiff, what is the asymptotic cost of computing the full gradient vector nabla_theta L for P parameters and |E| graph operations?",
+      "options": [
+        "O(P * |E|) forward evaluations",
+        "O(|E|^2) due to repeated topological sorting",
+        "O(|E|) — one forward pass and one reverse pass independent of P",
+        "O(P log |E|) using binary heap priority queues"
+      ],
+      "correctIndex": 2,
+      "explanation": "Reverse-mode autodiff computes derivatives of a scalar loss with respect to all P parameters in a single reverse sweep proportional to |E|, making it ideal when P >> 1."
+    },
+    {
+      "id": "q3",
+      "stem": "If t = tanh(z) = 0.9999 during a forward pass, what happens to the local backward gradient dL/dz = (1 - t^2) * dL/dt?",
+      "options": [
+        "It explodes toward infinity",
+        "It approaches 1.0, passing the upstream gradient unmodified",
+        "It vanishes toward ~2e-4, starving upstream weights of learning signal",
+        "It flips sign due to hyperbolic symmetry"
+      ],
+      "correctIndex": 2,
+      "explanation": "Because 1 - (0.9999)^2 is ~2e-4, saturated tanh units multiply upstream gradients by near-zero, causing vanishing gradients."
+    }
+  ]
+}

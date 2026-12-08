@@ -1,0 +1,51 @@
+{
+  "id": "py_10_mit6006_bst",
+  "coreNotesMarkdown": "## Core Architecture / Derivation: Balanced AVL Trees for Limit Price Ladders\n\nWhile a binary heap only exposes the *single* best price ($O(1)$ top-of-book), institutional execution engines also need **depth-of-book queries**:\n- Walk the top $K$ bid/ask levels (`K = 10` for L2 market-by-price snapshots).\n- Compute cumulative liquidity up to a limit price (`sum_qty(price <= limit_px)`).\n- Maintain **strict $O(\\log M)$ worst-case** latency even under adversarial monotonic price sweeps (where an unbalanced BST degrades to a linked list of height $M$).\n\n### 1. AVL Balance Invariant & Height Proof\nAn AVL tree enforces that at every node $u$:\n$$\\text{bf}(u) = h(\\text{left}(u)) - h(\\text{right}(u)) \\in \\{-1, 0, +1\\}.$$\nWhat is the minimum number of nodes $N(h)$ in an AVL tree of height $h$?\n$$N(h) = 1 + N(h - 1) + N(h - 2) \\implies N(h) > F_{h+2} - 1 \\approx \\frac{\\phi^{h+2}}{\\sqrt{5}}$$\nTaking $\\log_2$:\n$$h < 1.44 \\log_2(N + 2) - 0.328 = O(\\log N).$$\n\n### 2. Rotations & Augmented Subtree Aggregates\nSingle (`LL`, `RR`) and double (`LR`, `RL`) rotations restore `|bf| <= 1` in $O(1)$ pointer updates along the root-to-leaf path. By augmenting each node with `subtree_qty = self.qty + left.subtree_qty + right.subtree_qty` (recomputed in $O(1)$ during rotations), **rank/cumulative-volume queries** (`volume_at_or_better(price)`) run in **$O(\\log M)$** instead of $O(M)$ traversal.\n\n### 3. Price-Time Priority (FIFO Queue per Level)\nEach price node in the AVL ladder owns a `collections.deque` (or doubly-linked list for $O(1)$ mid-queue cancel) holding individual orders in FIFO arrival order.",
+  "syllabusPoints": [
+    "Prove the AVL height bound h < 1.44 log2(N) using the Fibonacci recurrence N(h) = 1 + N(h-1) + N(h-2).",
+    "Implement LL, RR, LR, and RL tree rotations while maintaining augmented `subtree_qty` order-book invariants.",
+    "Support O(log M) price-level insert/delete, O(log M) cumulative depth queries, and top-K sorted level iteration.",
+    "Combine an AVL price ladder with per-level FIFO queues to enforce deterministic exchange price-time priority."
+  ],
+  "starterLabTitle": "Augmented AVL Limit-Order Ladder with O(log M) Cumulative Depth",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script (no external network required)\nfrom collections import deque\nimport numpy as np\n\n\nclass AVLPriceNode:\n    __slots__ = (\"price\", \"orders\", \"level_qty\", \"subtree_qty\", \"height\", \"left\", \"right\")\n\n    def __init__(self, price: int, order_id: int, qty: int) -> None:\n        self.price = price\n        self.orders: deque[tuple[int, int]] = deque([(order_id, qty)])\n        self.level_qty = qty\n        self.subtree_qty = qty\n        self.height = 1\n        self.left: AVLPriceNode | None = None\n        self.right: AVLPriceNode | None = None\n\n\ndef _h(n: AVLPriceNode | None) -> int:\n    return n.height if n is not None else 0\n\n\ndef _sq(n: AVLPriceNode | None) -> int:\n    return n.subtree_qty if n is not None else 0\n\n\ndef _update(n: AVLPriceNode) -> None:\n    n.height = 1 + max(_h(n.left), _h(n.right))\n    n.subtree_qty = n.level_qty + _sq(n.left) + _sq(n.right)\n\n\ndef _rotate_right(y: AVLPriceNode) -> AVLPriceNode:\n    x = y.left\n    assert x is not None\n    y.left = x.right\n    x.right = y\n    _update(y)\n    _update(x)\n    return x\n\n\ndef _rotate_left(x: AVLPriceNode) -> AVLPriceNode:\n    y = x.right\n    assert y is not None\n    x.right = y.left\n    y.left = x\n    _update(x)\n    _update(y)\n    return y\n\n\ndef _rebalance(n: AVLPriceNode) -> AVLPriceNode:\n    _update(n)\n    bf = _h(n.left) - _h(n.right)\n    if bf > 1:\n        assert n.left is not None\n        if _h(n.left.left) < _h(n.left.right):\n            n.left = _rotate_left(n.left)\n        return _rotate_right(n)\n    if bf < -1:\n        assert n.right is not None\n        if _h(n.right.right) < _h(n.right.left):\n            n.right = _rotate_right(n.right)\n        return _rotate_left(n)\n    return n\n\n\ndef insert_order(root: AVLPriceNode | None, price: int, order_id: int, qty: int) -> AVLPriceNode:\n    if root is None:\n        return AVLPriceNode(price, order_id, qty)\n    if price < root.price:\n        root.left = insert_order(root.left, price, order_id, qty)\n    elif price > root.price:\n        root.right = insert_order(root.right, price, order_id, qty)\n    else:\n        root.orders.append((order_id, qty))\n        root.level_qty += qty\n    return _rebalance(root)\n\n\ndef cumulative_qty_le(root: AVLPriceNode | None, max_price: int) -> int:\n    \"\"\"O(log M) augmented query: total volume at or below max_price.\"\"\"\n    total = 0\n    curr = root\n    while curr is not None:\n        if max_price < curr.price:\n            curr = curr.left\n        else:\n            total += _sq(curr.left) + curr.level_qty\n            curr = curr.right\n    return total\n\n\nif __name__ == \"__main__\":\n    root = None\n    # Monotonic ascending insertion (worst case for unbalanced BST!)\n    prices = np.arange(10_000, 10_064, dtype=np.int64)\n    for idx, px in enumerate(prices):\n        root = insert_order(root, int(px), idx + 1, 10)\n\n    assert root is not None\n    print(f\"Inserted {len(prices)} monotonic price levels -> AVL height = {root.height}\")\n    assert root.height <= 8, f\"AVL height violated O(log N) bound: {root.height}\"\n    cum_10009 = cumulative_qty_le(root, 10_009)\n    assert cum_10009 == 100, f\"Expected 100, got {cum_10009}\"\n    print(\"Cumulative ask volume <= 10009:\", cum_10009)\n",
+  "antigravityBuildPrompt": "Build a production-grade Augmented AVL Limit-Order Ladder in Python 3.12 + NumPy with strict invariants: `__slots__` node objects, full insert and delete rebalancing (`LL`/`RR`/`LR`/`RL`), O(1) mid-queue order cancellation via an order-ID hash map + doubly-linked list, and O(log M) `cumulative_qty_at_or_better` queries verified against brute-force sums.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "What happens if an unbalanced Binary Search Tree is used for an ask-side price ladder and market makers insert 10,000 monotonically increasing limit prices?",
+      "options": [
+        "The tree remains height $O(\\log N)$ automatically.",
+        "It degenerates into a right-skewed linked list of height 10,000, turning every insert and lookup into $O(N)$.",
+        "CPython rebalances BST nodes automatically via GC.",
+        "Duplicate prices cause an infinite loop."
+      ],
+      "correctIndex": 1,
+      "explanation": "Sorted insertions into an unbalanced BST append every node to the rightmost chain, producing height $N$ and worst-case $O(N)$ latency."
+    },
+    {
+      "id": "q2",
+      "stem": "How does augmenting each AVL node with `subtree_qty = level_qty + left.subtree_qty + right.subtree_qty` speed up cumulative liquidity queries?",
+      "options": [
+        "It allows answering `sum_qty(price <= P)` in $O(\\log M)$ by adding whole left subtrees in $O(1)$ rather than visiting all $M$ levels.",
+        "It compresses the `deque` of resting orders into a single integer.",
+        "It eliminates the need for tree rotations.",
+        "It converts the AVL tree into a hash table."
+      ],
+      "correctIndex": 0,
+      "explanation": "When descending right (`P >= curr.price`), every node in `curr.left` is guaranteed `<= P`, so adding `curr.left.subtree_qty` accounts for the entire subtree in O(1), yielding O(log M) total query time."
+    },
+    {
+      "id": "q3",
+      "stem": "During an AVL left or right rotation on nodes `x` and `y`, in what order must augmented fields (`height`, `subtree_qty`) be recomputed?",
+      "options": [
+        "Parent first, then child.",
+        "The rotated-down child first, then the new parent root of the local subtree.",
+        "Across the entire tree from the global root downward.",
+        "Rotations preserve `height` and `subtree_qty` unchanged, so no update is needed."
+      ],
+      "correctIndex": 1,
+      "explanation": "After pointer re-linking, the new parent's `height` and `subtree_qty` depend on the updated child's values; therefore the lower node must be updated before the upper node."
+    }
+  ]
+}

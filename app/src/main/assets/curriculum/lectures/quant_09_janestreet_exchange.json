@@ -1,0 +1,51 @@
+{
+  "id": "quant_09_janestreet_exchange",
+  "coreNotesMarkdown": "## Core Mathematical & Microstructure Notes\n\n### 1. Deterministic Single-Threaded Matching State Machines\nAt Jane Street and institutional exchanges, the core matching engine is modeled as a pure deterministic state transition function:\n$$(\\text{Book}_{n+1}, \\text{Fills}_n) = \\mathcal{T}(\\text{Book}_n, \\text{SeqEvent}_n)$$\nGiven an identical initial snapshot and sequenced inbound event log `(seq_id, type, order_id, side, price_ticks, qty)`, any replica **must** produce bit-identical fills and order-book state—making production bugs 100% reproducible offline via log replay.\n\n### 2. Fixed-Point Integer Tick Prices (Never Float64!)\nFloating-point arithmetic (`0.1 + 0.2 == 0.30000000000000004`) breaks hash-map price-level keys and comparison equality in order books. Represent all prices as **64-bit integer multiples of minimum tick size** (`price_ticks = round(price / tick_size)`).\n\n### 3. Price-Time Priority (FIFO) Data Structures\n- **Bid Levels:** Sorted descending by `price_ticks` (highest bid = best bid).\n- **Ask Levels:** Sorted ascending by `price_ticks` (lowest ask = best ask).\n- **Per-Level Queue:** Doubly-linked list / FIFO `collections.deque` plus an `O(1)` hash index `order_id -> OrderRecord` for instant cancel/modify without scanning price queues.\n- **Matching Rule:** Incoming Limit Buy at `P` crosses resting Asks while `best_ask <= P` and `qty > 0`; any remaining quantity rests at the back of bid level `P` (unless IOC/FOK).",
+  "syllabusPoints": [
+    "Design a pure deterministic state transition engine (Book, Event) -> (Book', Trades)",
+    "Use exact integer tick prices instead of IEEE-754 floats for price-level indexing",
+    "Implement price-time FIFO priority queues with O(1) order-ID cancel lookup",
+    "Prove bit-identical crash-recovery determinism via sequenced event-log replay hashes"
+  ],
+  "starterLabTitle": "Jane Street Deterministic FIFO Price-Time Exchange & Log Replay Engine",
+  "starterLabPythonCode": "# Runnable Python 3.12 script (stdlib only)\nfrom collections import deque\nfrom dataclasses import dataclass\nimport hashlib\n\n\n@dataclass(slots=True)\nclass Order:\n    order_id: int\n    side: str  # \"B\" or \"S\"\n    price_ticks: int\n    qty: int\n\n\nclass DeterministicExchange:\n    def __init__(self) -> None:\n        self.bids: dict[int, deque[Order]] = {}\n        self.asks: dict[int, deque[Order]] = {}\n        self.orders: dict[int, Order] = {}\n        self.trades: list[tuple[int, int, int, int]] = []  # (buy_id, sell_id, px, qty)\n\n    def _best_bid(self) -> int | None:\n        return max(self.bids) if self.bids else None\n\n    def _best_ask(self) -> int | None:\n        return min(self.asks) if self.asks else None\n\n    def process(self, event: tuple) -> None:\n        kind = event[0]\n        if kind == \"LIMIT\":\n            _, oid, side, px, qty = event\n            assert isinstance(px, int) and qty > 0 and oid not in self.orders\n            rem = qty\n            if side == \"B\":\n                while rem > 0 and (ba := self._best_ask()) is not None and ba <= px:\n                    q = self.asks[ba]\n                    resting = q[0]\n                    fill = min(rem, resting.qty)\n                    self.trades.append((oid, resting.order_id, ba, fill))\n                    rem -= fill\n                    resting.qty -= fill\n                    if resting.qty == 0:\n                        q.popleft()\n                        del self.orders[resting.order_id]\n                        if not q:\n                            del self.asks[ba]\n                if rem > 0:\n                    o = Order(oid, \"B\", px, rem)\n                    self.bids.setdefault(px, deque()).append(o)\n                    self.orders[oid] = o\n            else:\n                while rem > 0 and (bb := self._best_bid()) is not None and bb >= px:\n                    q = self.bids[bb]\n                    resting = q[0]\n                    fill = min(rem, resting.qty)\n                    self.trades.append((resting.order_id, oid, bb, fill))\n                    rem -= fill\n                    resting.qty -= fill\n                    if resting.qty == 0:\n                        q.popleft()\n                        del self.orders[resting.order_id]\n                        if not q:\n                            del self.bids[bb]\n                if rem > 0:\n                    o = Order(oid, \"S\", px, rem)\n                    self.asks.setdefault(px, deque()).append(o)\n                    self.orders[oid] = o\n        elif kind == \"CANCEL\":\n            _, oid = event\n            o = self.orders.pop(oid, None)\n            if o is not None:\n                book = self.bids if o.side == \"B\" else self.asks\n                q = book[o.price_ticks]\n                q.remove(o)\n                if not q:\n                    del book[o.price_ticks]\n\n    def state_digest(self) -> str:\n        snap = (\n            sorted((px, [(o.order_id, o.qty) for o in q]) for px, q in self.bids.items()),\n            sorted((px, [(o.order_id, o.qty) for o in q]) for px, q in self.asks.items()),\n            self.trades,\n        )\n        return hashlib.sha256(repr(snap).encode()).hexdigest()\n\n\nif __name__ == \"__main__\":\n    events = [\n        (\"LIMIT\", 1, \"B\", 10000, 50),\n        (\"LIMIT\", 2, \"B\", 10000, 30),\n        (\"LIMIT\", 3, \"S\", 10005, 40),\n        (\"LIMIT\", 4, \"S\", 10000, 60),  # Crosses order 1 (50) and partial order 2 (10)\n        (\"CANCEL\", 3),\n        (\"LIMIT\", 5, \"B\", 10002, 25),\n    ]\n    ex1, ex2 = DeterministicExchange(), DeterministicExchange()\n    for ev in events:\n        ex1.process(ev)\n    for ev in events:\n        ex2.process(ev)\n    assert ex1.state_digest() == ex2.state_digest()\n    assert ex1.trades == [(1, 4, 10000, 50), (2, 4, 10000, 10)]\n    assert ex1.bids[10000][0].qty == 20 and 3 not in ex1.orders\n    print(f\"Replay hash={ex1.state_digest()[:16]}... | Trades={ex1.trades}\")\n",
+  "antigravityBuildPrompt": "Implement a deterministic single-threaded Level-3 Limit Order Book matching engine in Python 3.12 using integer tick prices, binary-heap/sorted price ladders, FIFO order queues with O(1) doubly-linked-list cancel removal, and IOC/FOK/POST_ONLY order flags. Include property tests checking conservation of shares, strict absence of crossed books (best_bid < best_ask), and identical SHA-256 state hashes on event-log replay.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "Why do institutional matching engines represent limit prices as integers (price_ticks) rather than float64?",
+      "options": [
+        "Python ints use less CPU cache than C doubles",
+        "Binary IEEE-754 representation errors (e.g. 100.10 + 0.20 != 100.30) break exact price-level dictionary lookups and determinism across machines",
+        "Floats cannot be negative",
+        "Integers automatically sort descending"
+      ],
+      "correctIndex": 1,
+      "explanation": "Decimal ticks like 0.01 are repeating fractions in binary float64; integer tick counts guarantee exact equality and deterministic hashing."
+    },
+    {
+      "id": "q2",
+      "stem": "In a price-time FIFO order book, if Bid Order #1 (100 shares @ $50.00) arrives before Bid Order #2 (100 shares @ $50.00), and an incoming Sell of 120 shares @ $50.00 arrives, what executes?",
+      "options": [
+        "60 shares on Order #1 and 60 shares on Order #2 (pro-rata)",
+        "100 shares on Order #1 completely, followed by 20 shares on Order #2",
+        "100 shares on Order #2 first (LIFO)",
+        "Order #1 is canceled"
+      ],
+      "correctIndex": 1,
+      "explanation": "Price-time priority drains the earliest-arriving resting order at the best price completely before filling subsequent orders in the FIFO queue."
+    },
+    {
+      "id": "q3",
+      "stem": "What is the main operational advantage of modeling an exchange as a pure deterministic state machine over a sequenced event log?",
+      "options": [
+        "It eliminates the need for network sockets",
+        "Any live production state or race bug can be reproduced bit-for-bit offline by replaying the sequenced input log",
+        "It doubles order arrival rates",
+        "It guarantees positive market-making PnL"
+      ],
+      "correctIndex": 1,
+      "explanation": "Deterministic replay lets engineers debug, test, and recover exact order-book states solely from the ordered input event stream."
+    }
+  ]
+}

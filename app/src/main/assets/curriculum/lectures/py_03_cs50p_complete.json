@@ -1,0 +1,51 @@
+{
+  "id": "py_03_cs50p_complete",
+  "coreNotesMarkdown": "## Core Architecture / Derivation: Defensive Systems, Streaming I/O & Invariant Testing\n\nQuantitative pipelines fail silently when corrupt ticks, NaNs, or partial file reads slip past unchecked `try/except` blocks. Production Python demands strict **fail-loudly invariants**, deterministic streaming generators, and structured exception boundaries.\n\n### 1. Exception Boundaries & Resource Safety\n- **Never** write bare `except:` or `except Exception: pass` inside a pricing or execution loop—swallowing `KeyError` or `ZeroDivisionError` silently trades stale quotes.\n- Use `contextlib.ExitStack` or `with` context managers so file descriptors and memory-mapped buffers (`mmap.mmap`) close deterministically even when an invariant raises mid-stream.\n- Distinguish **domain validation errors** (`ValueError`, `MalformedTickError`) from **fatal state corruption** (`AssertionError` / kill-switch trigger).\n\n### 2. Constant-Memory Streaming Generators (`O(1)` RAM)\nReading a 20 GB CSV/JSONL tick dump via `.readlines()` materializes every line as a `PyUnicodeObject` list in RAM. A generator pipeline (`yield`) processes one record at a time in `O(1)` memory:\n$$\\text{Memory}(\\text{GeneratorPipeline}) = O(\\text{batch\\_size}), \\quad \\text{independent of total file length } N.$$\n\n### 3. Property-Based & Invariant Testing\nRather than testing only happy-path examples, verify **algebraic invariants** across randomized edge inputs (crossed books, zero quantities, NaN/Inf prices, inverted timestamps):\n- **Conservation**: $\\sum \\text{executed\\_buy\\_qty} = \\sum \\text{executed\\_sell\\_qty}$.\n- **Monotonicity**: Sequence numbers strictly increase ($s_{t} > s_{t-1}$); timestamps never regress ($t_k \\ge t_{k-1}$).\n- **Finiteness**: `np.isfinite(x).all()` before any matrix solve or signal update.",
+  "syllabusPoints": [
+    "Design constant-memory O(1) streaming tick parsers using Python generators and deterministic context managers.",
+    "Enforce fail-loudly exception hierarchies that separate malformed input records from fatal engine invariant violations.",
+    "Write deterministic unit and property-invariant tests covering NaN/Inf sanitization, sequence-gap detection, and conservation laws.",
+    "Avoid resource leaks and silent exception swallowing in file and buffer I/O pipelines."
+  ],
+  "starterLabTitle": "Deterministic Streaming Tick Validator & Invariant Test Harness",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script (no external network required)\nimport io\nimport math\nfrom typing import Iterator, NamedTuple\nimport numpy as np\n\n\nclass MalformedTickError(ValueError):\n    pass\n\n\nclass SequenceGapError(RuntimeError):\n    pass\n\n\nclass ValidTick(NamedTuple):\n    seq: int\n    ts_ns: int\n    bid_ticks: int\n    ask_ticks: int\n    qty: int\n\n\ndef stream_validated_ticks(lines: Iterator[str]) -> Iterator[ValidTick]:\n    \"\"\"O(1)-memory streaming parser enforcing strict microstructure invariants.\"\"\"\n    prev_seq = -1\n    prev_ts = -1\n    for line_no, raw in enumerate(lines, start=1):\n        line = raw.strip()\n        if not line or line.startswith(\"#\"):\n            continue\n        parts = line.split(\",\")\n        if len(parts) != 5:\n            raise MalformedTickError(f\"Line {line_no}: expected 5 fields, got {len(parts)}\")\n        try:\n            seq = int(parts[0])\n            ts_ns = int(parts[1])\n            bid_px = float(parts[2])\n            ask_px = float(parts[3])\n            qty = int(parts[4])\n        except ValueError as exc:\n            raise MalformedTickError(f\"Line {line_no}: numeric parse failure\") from exc\n\n        if not (math.isfinite(bid_px) and math.isfinite(ask_px)):\n            raise MalformedTickError(f\"Line {line_no}: non-finite quote\")\n        if qty <= 0 or bid_px <= 0.0 or ask_px <= bid_px:\n            raise MalformedTickError(f\"Line {line_no}: invalid spread or qty ({bid_px}/{ask_px}, {qty})\")\n        if prev_seq != -1 and seq != prev_seq + 1:\n            raise SequenceGapError(f\"Line {line_no}: expected seq {prev_seq + 1}, got {seq}\")\n        if ts_ns < prev_ts:\n            raise MalformedTickError(f\"Line {line_no}: timestamp regression {ts_ns} < {prev_ts}\")\n\n        prev_seq = seq\n        prev_ts = ts_ns\n        yield ValidTick(seq, ts_ns, round(bid_px * 100), round(ask_px * 100), qty)\n\n\ndef run_invariant_suite() -> None:\n    good_stream = io.StringIO(\n        \"# seq,ts_ns,bid,ask,qty\\n\"\n        \"1,1000,100.00,100.05,50\\n\"\n        \"2,1010,100.01,100.06,75\\n\"\n        \"3,1020,100.02,100.07,25\\n\"\n    )\n    ticks = list(stream_validated_ticks(good_stream))\n    assert len(ticks) == 3\n    spreads = np.array([t.ask_ticks - t.bid_ticks for t in ticks], dtype=np.int64)\n    assert np.all(spreads > 0)\n\n    # Verify sequence gap detection\n    gap_stream = io.StringIO(\"1,1000,100.00,100.05,50\\n3,1010,100.01,100.06,75\\n\")\n    try:\n        list(stream_validated_ticks(gap_stream))\n        raise AssertionError(\"Expected SequenceGapError\")\n    except SequenceGapError:\n        pass\n\n    # Verify crossed quote rejection\n    crossed_stream = io.StringIO(\"1,1000,100.10,100.05,50\\n\")\n    try:\n        list(stream_validated_ticks(crossed_stream))\n        raise AssertionError(\"Expected MalformedTickError on crossed quote\")\n    except MalformedTickError:\n        pass\n\n    print(\"All defensive streaming & invariant checks passed:\", ticks)\n\n\nif __name__ == \"__main__\":\n    run_invariant_suite()\n",
+  "antigravityBuildPrompt": "Build a production-grade Streaming Tick Ingestion & Validation Pipeline in Python 3.12 + NumPy with strict invariants: O(1) memory generator parsing, explicit exception taxonomy separating malformed quotes from sequence-gap halts, NaN/Inf and crossed-book guards, and an automated deterministic test suite.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "Why is `list(stream)` or `file.readlines()` dangerous when ingesting multi-gigabyte L2/L3 tick archives?",
+      "options": [
+        "`readlines()` drops the final newline character on odd-length lines.",
+        "It materializes every line as a heap-allocated `PyUnicodeObject` inside an O(N) list, exhausting RAM before processing begins, whereas a generator yields records in O(1) memory.",
+        "`readlines()` converts UTF-8 bytes into IEEE-754 floats automatically.",
+        "Python generators bypass the OS page cache and read directly from NVMe registers."
+      ],
+      "correctIndex": 1,
+      "explanation": "Materializing all lines upfront creates O(N) `PyUnicodeObject` instances plus pointer arrays in memory. A generator pipeline processes one record at a time with O(1) resident working memory."
+    },
+    {
+      "id": "q2",
+      "stem": "In a quantitative execution engine, what is the primary flaw of catching `except Exception: return None` inside a quote validator?",
+      "options": [
+        "Python does not allow `return None` inside an `except` block.",
+        "It catches both recoverable input parse errors and fatal bugs (`TypeError`, `KeyError`, sequence gaps), silently corrupting downstream state instead of halting.",
+        "Catching `Exception` bypasses context manager `__exit__` cleanup.",
+        "`except Exception` triggers a full garbage-collection sweep on every loop iteration."
+      ],
+      "correctIndex": 1,
+      "explanation": "Broad `except Exception` masks logic defects and critical sequence-gap errors alongside malformed records. Catch only specific expected exceptions and re-raise or halt on invariant breaches."
+    },
+    {
+      "id": "q3",
+      "stem": "Which invariant check immediately catches out-of-order or dropped UDP multicast market-data packets?",
+      "options": [
+        "Checking `len(line) > 0`.",
+        "Asserting strict monotonic sequence continuity (`seq == prev_seq + 1`) and non-decreasing timestamps (`ts_ns >= prev_ts`).",
+        "Verifying `isinstance(price, float)`.",
+        "Rounding bid and ask prices to 2 decimal places."
+      ],
+      "correctIndex": 1,
+      "explanation": "Packet loss appears as `seq > prev_seq + 1`, while reordered packets violate `seq == prev_seq + 1` or regress `ts_ns`. Enforcing strict sequence continuity guarantees deterministic order-book state."
+    }
+  ]
+}

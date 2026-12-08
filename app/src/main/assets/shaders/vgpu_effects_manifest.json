@@ -1,0 +1,63 @@
+{
+  "pipeline": "vercel-labs/vgpu + Jakubantalik/Libraries.dev",
+  "version": 1,
+  "librariesDevPresets": {
+    "borderBeam": {
+      "package": "border-beam",
+      "durationMs": 3600,
+      "tailCosinePower": 4,
+      "strokeDp": 1.5
+    },
+    "thinkingOrbs": {
+      "package": "thinking-orbs",
+      "orbCount": 3,
+      "angularVelocityRadSec": 2.4,
+      "phaseStepRad": 2.094395
+    },
+    "metalFx": {
+      "package": "metal-fx",
+      "diagonalAngleDeg": 43.5,
+      "specularAlpha": 0.24
+    },
+    "imgFx": {
+      "package": "img-fx",
+      "mosaicCellsX": 12,
+      "mosaicCellsY": 7,
+      "dissolveMs": 280
+    }
+  },
+  "validatedShaders": [
+    {
+      "file": "border_beam.wgsl",
+      "bytes": 619,
+      "reflection": {
+        "mode": "static-parse",
+        "ok": true
+      }
+    },
+    {
+      "file": "kelly_gbm_compute.wgsl",
+      "bytes": 622,
+      "reflection": {
+        "mode": "static-parse",
+        "ok": true
+      }
+    },
+    {
+      "file": "metal_sheen.wgsl",
+      "bytes": 510,
+      "reflection": {
+        "mode": "static-parse",
+        "ok": true
+      }
+    },
+    {
+      "file": "thinking_orbs.wgsl",
+      "bytes": 705,
+      "reflection": {
+        "mode": "static-parse",
+        "ok": true
+      }
+    }
+  ]
+}

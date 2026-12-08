@@ -1,0 +1,51 @@
+{
+  "id": "math_09_mit6041_prob",
+  "coreNotesMarkdown": "## Core Architecture / Derivation: Probability Spaces, Expectations & Fat-Tailed Markets\n\nMIT 6.041SC builds probability from Kolmogorov's measure-theoretic axioms $(\\Omega, \\mathcal{F}, \\mathbb{P})$ rather than fragile intuition—which is critical because real financial returns violate Gaussian thin-tail assumptions catastrophically.\n\n### 1. Probability Axioms, Moments & Jensen's Inequality\nFor any random variable $X$ and convex function $\\varphi$ (such as $-\\log(1 + R)$ or option payoff $\\max(S - K, 0)$):\n$$\\varphi(\\mathbb{E}[X]) \\le \\mathbb{E}[\\varphi(X)].$$\nFor compounding geometric wealth $W_T = W_0 \\prod (1 + R_t)$, concavity of $\\log$ implies expected **geometric growth rate** $\\mathbb{E}[\\log(1+R)]$ is strictly less than $\\log(1 + \\mathbb{E}[R])$ whenever $\\text{Var}(R) > 0$ (**variance drag**: $\\mu - \\frac{1}{2}\\sigma^2$).\n\n### 2. Kurtosis & Fat Tails (Student-$t$ vs Normal)\nStandardized fourth central moment (**excess kurtosis**):\n$$\\kappa_{\\text{excess}} = \\frac{\\mathbb{E}[(X - \\mu)^4]}{\\sigma^4} - 3.$$\n- **Gaussian**: $\\kappa_{\\text{excess}} = 0$; a $-5\\sigma$ crash has probability $2.87 \\times 10^{-7}$ (~once in 13,000 years of trading days).\n- **Student-$t_\\nu$ ($\\nu = 4$)** or empirical equity returns ($\\kappa_{\\text{excess}} \\approx 5\\text{--}20$): Power-law tails $P(|X| > x) \\sim x^{-\\nu}$ make $5\\sigma\\text{--}10\\sigma$ drawdowns routine events.\n\n### 3. Value-at-Risk (VaR) vs Expected Shortfall (CVaR)\n- $\\text{VaR}_\\alpha$: The $\\alpha$-quantile loss threshold (not subadditive! Merging two books can increase VaR).\n- **Expected Shortfall ($\\text{CVaR}_\\alpha = \\mathbb{E}[L \\mid L \\ge \\text{VaR}_\\alpha]$)**: Coherent, convex tail-expectation measure capturing the *severity* of crashes beyond the quantile.",
+  "syllabusPoints": [
+    "Connect Kolmogorov probability axioms (Omega, F, P) and linearity of expectation to multi-asset return moments.",
+    "Apply Jensen's Inequality to explain volatility drag (-0.5 * sigma^2) in geometric compounding and convexity value in option payoffs.",
+    "Quantify fat-tailed risk using excess kurtosis and Student-t tail probabilities versus Gaussian underestimates.",
+    "Compare Value-at-Risk (VaR) against coherent Expected Shortfall (CVaR) under skewed/heavy-tailed return distributions."
+  ],
+  "starterLabTitle": "Fat-Tail Kurtosis, VaR vs CVaR & Jensen Volatility Drag Lab",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script (no external network required)\nimport math\nimport numpy as np\n\n\ndef compute_tail_metrics(returns: np.ndarray, alpha: float = 0.01) -> dict[str, float]:\n    mu = float(returns.mean())\n    sigma = float(returns.std(ddof=1))\n    z = (returns - mu) / sigma\n    excess_kurt = float(np.mean(z ** 4) - 3.0)\n\n    losses = -returns\n    var_alpha = float(np.quantile(losses, 1.0 - alpha))\n    cvar_alpha = float(losses[losses >= var_alpha].mean())\n\n    # Gaussian benchmark 99% VaR & CVaR for comparison\n    z_99 = 2.3263478740408408\n    gauss_var = -mu + sigma * z_99\n    gauss_cvar = -mu + sigma * (math.exp(-0.5 * z_99 * z_99) / (math.sqrt(2.0 * math.pi) * alpha))\n\n    # Jensen check: log-growth vs log of arithmetic mean\n    geom_growth = float(np.mean(np.log1p(returns)))\n    arith_log = math.log1p(mu)\n    return {\n        \"sigma\": sigma,\n        \"excess_kurtosis\": excess_kurt,\n        \"emp_var_99\": var_alpha,\n        \"emp_cvar_99\": cvar_alpha,\n        \"gauss_var_99\": gauss_var,\n        \"gauss_cvar_99\": gauss_cvar,\n        \"jensen_drag\": arith_log - geom_growth,\n    }\n\n\nif __name__ == \"__main__\":\n    rng = np.random.default_rng(123)\n    n = 100_000\n    # Student-t(df=4) scaled to daily sigma=1%\n    df = 4.0\n    t_raw = rng.standard_t(df, size=n)\n    # Variance of t(df) is df / (df - 2) = 2.0\n    r_fat = 0.0004 + t_raw * (0.01 / math.sqrt(df / (df - 2.0)))\n\n    metrics = compute_tail_metrics(r_fat, alpha=0.01)\n    for k, v in metrics.items():\n        print(f\"{k}: {v:.6f}\")\n\n    assert metrics[\"excess_kurtosis\"] > 3.0, \"t(4) must exhibit heavy excess kurtosis\"\n    assert metrics[\"emp_cvar_99\"] > metrics[\"gauss_cvar_99\"], \"Fat-tail CVaR must exceed Gaussian CVaR\"\n    assert metrics[\"jensen_drag\"] > 0.0, \"Jensen's inequality requires E[log(1+R)] < log(1+E[R])\"\n",
+  "antigravityBuildPrompt": "Build a production-grade Tail-Risk & Coherent Risk Measure Engine in Python 3.12 + NumPy with strict invariants: compare empirical Student-$t$ / mixture-jump distributions against Gaussian VaR and Expected Shortfall (CVaR), verify subadditivity of CVaR across merged portfolios, and compute exact Jensen variance drag.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "Why does Jensen's Inequality guarantee $\\mathbb{E}[\\log(1 + R)] < \\log(1 + \\mathbb{E}[R])$ for any risky asset with $\\text{Var}(R) > 0$?",
+      "options": [
+        "Because $\\log(x)$ is strictly convex.",
+        "Because $\\log(1 + x)$ is strictly concave ($\\frac{d^2}{dx^2}\\log(1+x) < 0$), so variance reduces expected log-wealth growth.",
+        "Because asset returns are always negatively skewed.",
+        "Because $\\mathbb{E}[R]$ ignores transaction costs."
+      ],
+      "correctIndex": 1,
+      "explanation": "For a strictly concave function $\\varphi$, Jensen's inequality states $\\mathbb{E}[\\varphi(X)] < \\varphi(\\mathbb{E}[X])$ for non-degenerate $X$, producing the $-\\frac{1}{2}\\sigma^2$ volatility drag."
+    },
+    {
+      "id": "q2",
+      "stem": "Why is Expected Shortfall (CVaR) preferred over Value-at-Risk (VaR) as an institutional risk constraint?",
+      "options": [
+        "VaR is always larger than CVaR.",
+        "CVaR is a coherent risk measure (satisfies subadditivity: diversification never increases risk) and measures average severity in the tail beyond the cutoff.",
+        "VaR cannot be computed on historical return arrays.",
+        "CVaR assumes returns are strictly Gaussian."
+      ],
+      "correctIndex": 1,
+      "explanation": "VaR tells you the threshold loss at quantile $\\alpha$ but says nothing about how catastrophic losses are beyond it, and VaR can fail subadditivity on skewed/binary payoffs. CVaR averages the tail and is convex/coherent."
+    },
+    {
+      "id": "q3",
+      "stem": "If daily asset returns follow a heavy-tailed distribution with $\\kappa_{\\text{excess}} = 12$ rather than a Gaussian ($\\kappa_{\\text{excess}} = 0$), what fails when scaling 1-day 99% Gaussian VaR via $2.33 \\cdot \\sigma$?",
+      "options": [
+        "Mean return estimates become biased upward.",
+        "Extreme tail quantiles and tail expectations are severely underestimated because power-law tails decay far slower than $e^{-x^2/2}$.",
+        "Standard deviation becomes negative.",
+        "Correlation matrices become symmetric."
+      ],
+      "correctIndex": 1,
+      "explanation": "Gaussian tails decay super-exponentially ($e^{-z^2/2}$), whereas high-kurtosis financial returns decay much slower, producing far larger extreme losses than $2.33\\sigma$."
+    }
+  ]
+}

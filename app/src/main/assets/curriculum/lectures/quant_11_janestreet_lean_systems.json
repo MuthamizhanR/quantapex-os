@@ -1,0 +1,51 @@
+{
+  "id": "quant_11_janestreet_lean_systems",
+  "coreNotesMarkdown": "## Core Mathematical & Microstructure Notes\n\n### 1. Making Illegal Trading States Unrepresentable\nFollowing Yaron Minsky's principle at Jane Street and QuantConnect LEAN's unified `QCAlgorithm` architecture, trading engines must enforce state invariants structurally rather than hoping runtime `if` checks catch bugs:\n- **Strict Order Lifecycle FSM:** `PENDING_NEW -> WORKING -> PARTIALLY_FILLED -> FILLED | CANCELED | REJECTED`. Transitions like `FILLED -> WORKING` or `CANCELED -> FILLED` must raise explicit invariant violations (or be unrepresentable in the state transition table).\n- **Single-Codebase Backtest-to-Live Parity:** The **exact same** `on_market_data(bar)` strategy logic runs in both historical replay and live execution; only the `ExecutionBroker` adapter swaps between simulated LOB fill models and live FIX/REST gateways.\n\n### 2. Causal Event-Driven Pipeline & Pre-Trade Risk Guards\nEvery event flows monotonically by timestamp:\n`MarketDataEvent(t)` $\\to$ `AlphaEngine.on_bar(t)` $\\to$ `TargetWeights` $\\to$ `RiskGuard.validate(order)` $\\to$ `Broker.submit(order)`.\nNo strategy component may ever inspect an array slice `[t+1:]`. Before any order reaches the broker, an independent **Pre-Trade Risk Firewall** enforces hard bounds:\n1. Max single-order quantity & fat-finger price collar ($|p - m_t| / m_t \\le \\delta_{\\text{collar}}$).\n2. Max gross/net portfolio position & leverage cap.\n3. Max drawdown kill-switch (`equity / hwm - 1 < -dd_limit` flattens and halts new risk).\n\n### 3. Mark-to-Market Accounting Conservation\nCash + Position $\\times$ Mark Price must reconcile identically to Initial Capital + Realized PnL + Unrealized PnL - Cumulative Fees at every single event tick.",
+  "syllabusPoints": [
+    "Enforce strict finite-state-machine order lifecycle transitions preventing illegal states",
+    "Design a unified event-driven strategy interface shared identically by backtest and live adapters",
+    "Implement an independent pre-trade Risk Firewall (fat-finger collar, gross cap, drawdown kill-switch)",
+    "Verify exact cash + mark-to-market equity conservation across partial fills and fees"
+  ],
+  "starterLabTitle": "Type-Safe Event-Driven Trading Core, Order FSM & Risk Kill-Switch",
+  "starterLabPythonCode": "# Runnable Python 3.12 script (stdlib only)\nfrom dataclasses import dataclass\nfrom enum import Enum, auto\n\n\nclass OrderState(Enum):\n    NEW = auto()\n    WORKING = auto()\n    FILLED = auto()\n    CANCELED = auto()\n    REJECTED = auto()\n\n\n_ALLOWED_TRANSITIONS = {\n    OrderState.NEW: {OrderState.WORKING, OrderState.REJECTED},\n    OrderState.WORKING: {OrderState.FILLED, OrderState.CANCELED},\n    OrderState.FILLED: set(),\n    OrderState.CANCELED: set(),\n    OrderState.REJECTED: set(),\n}\n\n\n@dataclass(slots=True)\nclass OrderTicket:\n    oid: int\n    side: int  # +1 buy, -1 sell\n    qty: int\n    limit_px: float\n    state: OrderState = OrderState.NEW\n\n    def transition(self, nxt: OrderState) -> None:\n        if nxt not in _ALLOWED_TRANSITIONS[self.state]:\n            raise ValueError(f\"Illegal FSM transition {self.state} -> {nxt}\")\n        self.state = nxt\n\n\nclass RiskFirewall:\n    def __init__(self, max_pos: int, max_order_qty: int, collar_pct: float, max_dd: float) -> None:\n        self.max_pos = max_pos\n        self.max_order_qty = max_order_qty\n        self.collar_pct = collar_pct\n        self.max_dd = max_dd\n        self.halted = False\n\n    def check_equity(self, equity: float, hwm: float) -> None:\n        if (equity / hwm - 1.0) <= -self.max_dd:\n            self.halted = True\n\n    def approve(self, ticket: OrderTicket, cur_pos: int, mid_px: float) -> bool:\n        if self.halted:\n            return False\n        if ticket.qty <= 0 or ticket.qty > self.max_order_qty:\n            return False\n        if abs(ticket.limit_px - mid_px) / mid_px > self.collar_pct:\n            return False\n        if abs(cur_pos + ticket.side * ticket.qty) > self.max_pos:\n            return False\n        return True\n\n\nif __name__ == \"__main__\":\n    risk = RiskFirewall(max_pos=100, max_order_qty=50, collar_pct=0.02, max_dd=0.05)\n    cash, pos, fee_bps = 10_000.0, 0, 1.0\n    hwm = cash\n\n    # 1. Valid order passes firewall and fills\n    o1 = OrderTicket(1, side=1, qty=40, limit_px=100.0)\n    assert risk.approve(o1, pos, mid_px=100.0)\n    o1.transition(OrderState.WORKING)\n    o1.transition(OrderState.FILLED)\n    pos += o1.side * o1.qty\n    cash -= o1.side * o1.qty * o1.limit_px + (o1.qty * o1.limit_px * fee_bps * 1e-4)\n\n    # 2. Fat-finger order (>2% collar) rejected\n    o_fat = OrderTicket(2, side=1, qty=10, limit_px=110.0)\n    assert not risk.approve(o_fat, pos, mid_px=100.0)\n    o_fat.transition(OrderState.REJECTED)\n\n    # 3. Illegal transition FILLED -> CANCELED raises ValueError\n    try:\n        o1.transition(OrderState.CANCELED)\n        raise AssertionError(\"Should have rejected illegal FSM transition\")\n    except ValueError:\n        pass\n\n    # 4. Drawdown kill-switch trips on >5% portfolio mark-to-market drop\n    equity = cash + pos * 84.0\n    risk.check_equity(equity, hwm)\n    assert risk.halted is True\n    o3 = OrderTicket(3, side=1, qty=10, limit_px=84.0)\n    assert not risk.approve(o3, pos, mid_px=84.0)\n    print(f\"Order FSM & RiskKillSwitch verified | Equity=${equity:,.2f} | Halted={risk.halted}\")\n",
+  "antigravityBuildPrompt": "Implement a QuantConnect LEAN-style unified event-driven backtest and live-ready trading core in Python 3.12 with immutable MarketBar/OrderTicket dataclasses, strict OrderState FSM transitions, independent Pre-Trade RiskFirewall (fat-finger collar, max position, drawdown halt), and exact cash + MTM accounting reconciliation. Add pytest checks verifying illegal state rejection, kill-switch halting, and zero lookahead.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "What does 'making illegal trading states unrepresentable' achieve in an order execution engine?",
+      "options": [
+        "It guarantees every strategy has positive Sharpe",
+        "It enforces valid OrderState transitions and typed invariances structurally so bugs like double-filling a canceled order fail immediately rather than corrupting live inventory",
+        "It removes transaction fees",
+        "It bypasses exchange risk limits"
+      ],
+      "correctIndex": 1,
+      "explanation": "Explicit state-transition constraints and typed domain structures catch impossible lifecycle states immediately before capital-corrupting side effects occur."
+    },
+    {
+      "id": "q2",
+      "stem": "Why must an algorithmic strategy use the exact same signal/order-generation code path in backtesting and live trading?",
+      "options": [
+        "To avoid research-to-production skew caused by re-implementing signal logic twice with subtle indexing or rounding discrepancies",
+        "Because live brokers run historical CSV files",
+        "To reduce Python memory usage",
+        "To skip unit testing"
+      ],
+      "correctIndex": 0,
+      "explanation": "Maintaining separate backtest and live signal codebases inevitably introduces timing, boundary, and calculation divergences."
+    },
+    {
+      "id": "q3",
+      "stem": "Which invariant should an independent Pre-Trade Risk Firewall enforce before forwarding any strategy order to the broker?",
+      "options": [
+        "Check that the order maximizes training loss",
+        "Verify order quantity limits, fat-finger price collar around current midprice, gross/net position caps, and drawdown kill-switch status",
+        "Optimize AdamW learning rates",
+        "Re-shuffle the historical tick buffer"
+      ],
+      "correctIndex": 1,
+      "explanation": "An independent pre-trade firewall blocks runaway loops, fat-finger limit prices, and excess leverage even if the alpha model malfunctions."
+    }
+  ]
+}

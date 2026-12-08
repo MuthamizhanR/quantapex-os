@@ -1,0 +1,51 @@
+{
+  "id": "py_06_numpy_vectorization",
+  "coreNotesMarkdown": "## Core Architecture / Derivation: Contiguous Strides & NumPy Broadcasting\n\nReplacing Python `for`-loops with NumPy replaces $N$ CPython bytecode dispatches and heap allocations with **one** C/SIMD loop over a contiguous `double *` buffer (`ndarray->data`).\n\n### 1. `ndarray` Memory Descriptor: `data`, `shape`, `strides`\nA NumPy array is a lightweight Python header pointing to a raw byte buffer with byte offsets called **strides**:\n$$\\text{addr}(A[i_0, i_1, \\dots, i_{d-1}]) = \\text{base} + \\sum_{k=0}^{d-1} i_k \\cdot \\text{strides}[k]$$\n- **C-order (row-major)** for shape $(R, C)$ of `float64` (8 bytes): `strides = (8*C, 8)`. Traversing columns (`A[r, :]`) has unit element stride (`8` bytes), maximizing **CPU cache-line utilization** (64 bytes = 8 `float64` values per cache fetch) and **AVX2/NEON SIMD vectorization**.\n- **Strided views (`A.T`, slicing `A[::2]`, `sliding_window_view`)** share the underlying memory buffer in $O(1)$ time without copying—**until** you pass a non-contiguous view into an operation requiring contiguous input or break cache locality by iterating along large-stride axes.\n\n### 2. Broadcasting Rules (Zero-Copy Virtual Strides)\nWhen combining arrays of shapes $S_1$ and $S_2$:\n1. Right-align dimensions (prepend `1`s to the shorter shape).\n2. Two dimensions are compatible iff they are equal, or one of them is `1`.\n3. A dimension of size `1` is broadcast by setting its **effective stride to `0`**—zero memory duplication!\nFor example, demeaning $T \\times N$ asset returns `R - R.mean(axis=0, keepdims=True)` subtracts shape `(1, N)` from `(T, N)` with virtual stride `0` along `axis=0`.\n\n### 3. Avoiding Temporary Allocation Bloat\nChained expressions like `z = np.exp(-0.5 * ((x - mu) / sigma) ** 2)` allocate multiple full-size intermediate arrays. Using `out=` buffers (`np.subtract(x, mu, out=buf)`) keeps working sets inside L2/L3 cache.",
+  "syllabusPoints": [
+    "Compute element byte addresses from `ndarray.shape` and `ndarray.strides` for C-order, Fortran-order, and transposed views.",
+    "Apply zero-copy broadcasting (`stride = 0`) and `np.lib.stride_tricks.sliding_window_view` for rolling quantitative features.",
+    "Diagnose hidden copy triggers and non-contiguous cache-miss bottlenecks using `arr.flags['C_CONTIGUOUS']` and `np.shares_memory`.",
+    "Eliminate intermediate array heap churn in hot numerical pipelines using pre-allocated `out=` buffers."
+  ],
+  "starterLabTitle": "Strided Rolling Volatility & Zero-Copy Broadcasting Engine",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script (no external network required)\nimport numpy as np\nfrom numpy.lib.stride_tricks import sliding_window_view\n\n\ndef verify_strides_and_views() -> None:\n    base = np.arange(12, dtype=np.float64).reshape(3, 4)\n    transposed = base.T\n\n    print(\"C-contiguous shape/strides:\", base.shape, base.strides, base.flags[\"C_CONTIGUOUS\"])\n    print(\"Transposed shape/strides:  \", transposed.shape, transposed.strides, transposed.flags[\"C_CONTIGUOUS\"])\n    assert base.strides == (32, 8)\n    assert transposed.strides == (8, 32)\n    assert np.shares_memory(base, transposed)\n\n    # Zero-copy rolling window via sliding_window_view\n    rng = np.random.default_rng(42)\n    returns = rng.normal(0.0, 0.01, size=(1000, 4))\n    window = 20\n    windows = sliding_window_view(returns, window_shape=window, axis=0)\n    # Shape is (1000 - 20 + 1, 4, 20) with zero data copy\n    assert np.shares_memory(returns, windows)\n    rolling_vol = windows.std(axis=-1, ddof=1) * np.sqrt(252.0)\n\n    # Cross-sectional z-score via broadcasting (stride-0 on axis=1)\n    cs_mean = returns.mean(axis=1, keepdims=True)\n    cs_std = returns.std(axis=1, ddof=1, keepdims=True)\n    z_scores = (returns - cs_mean) / np.where(cs_std > 1e-12, cs_std, 1.0)\n\n    # Pre-allocated out= buffer path (zero extra temporaries after scratch alloc)\n    scratch = np.empty_like(returns)\n    np.subtract(returns, cs_mean, out=scratch)\n    np.divide(scratch, np.where(cs_std > 1e-12, cs_std, 1.0), out=scratch)\n    assert np.allclose(z_scores, scratch)\n\n    print(\"Rolling vol shape:\", rolling_vol.shape, \"Latest annualized vol:\", np.round(rolling_vol[-1], 4))\n\n\nif __name__ == \"__main__\":\n    verify_strides_and_views()\n",
+  "antigravityBuildPrompt": "Build a production-grade Zero-Copy Vectorized Feature Pipeline in Python 3.12 + NumPy with strict invariants: compute rolling volatility, exponential decay weights, and cross-sectional z-scores across (T, N) return matrices using `sliding_window_view` and pre-allocated `out=` buffers; assert `np.shares_memory` on all window views and zero NaN propagation.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "Given a C-contiguous `float64` matrix `A` of shape `(100, 50)`, what are `A.strides` and `A.T.strides` in bytes?",
+      "options": [
+        "`A.strides == (50, 1)` and `A.T.strides == (1, 50)`",
+        "`A.strides == (400, 8)` and `A.T.strides == (8, 400)`",
+        "`A.strides == (800, 8)` and `A.T.strides == (8, 800)`",
+        "`A.strides == (8, 800)` and `A.T.strides == (800, 8)`"
+      ],
+      "correctIndex": 1,
+      "explanation": "Each `float64` is 8 bytes. Moving down 1 row skips 50 columns = `50 * 8 = 400` bytes; moving across 1 column skips 8 bytes. Transposing swaps both `shape` and `strides` in O(1) without copying data."
+    },
+    {
+      "id": "q2",
+      "stem": "How does NumPy broadcast an array `mu` of shape `(1, N)` when subtracting from `R` of shape `(T, N)` without allocating a `(T, N)` copy of `mu`?",
+      "options": [
+        "It duplicates `mu` lazily on disk using `mmap`.",
+        "It sets the virtual stride along axis 0 of `mu`'s broadcasted view to `0` bytes.",
+        "It converts both arrays to Python lists of pointers.",
+        "It loops in Python bytecode over the `T` rows."
+      ],
+      "correctIndex": 1,
+      "explanation": "Broadcasting repeats a size-1 axis virtually by setting its stride to `0` in the ufunc iterator (`addr += i * 0`), so every row reads the exact same `mu` cache lines."
+    },
+    {
+      "id": "q3",
+      "stem": "When computing `A.sum(axis=...)` on a large C-contiguous `(10000, 10000)` `float64` array, which reduction axis has better spatial cache locality?",
+      "options": [
+        "`axis=1` (summing across columns within each row, stride = 8 bytes)",
+        "`axis=0` (summing down rows within each column, stride = 80,000 bytes)",
+        "Both have identical hardware cache-miss behavior",
+        "Neither uses the CPU cache"
+      ],
+      "correctIndex": 0,
+      "explanation": "Along `axis=1`, consecutive elements are separated by 8 bytes (one `float64`), fitting 8 elements per 64-byte cache line. Along `axis=0`, consecutive elements are 80,000 bytes apart, causing cache-line misses if iterated naively."
+    }
+  ]
+}

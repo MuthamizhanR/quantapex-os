@@ -1,0 +1,51 @@
+{
+  "id": "py_09_mit6006_heaps",
+  "coreNotesMarkdown": "## Core Architecture / Derivation: Binary Heaps & Top-of-Book Engines\n\nEvery matching engine or L2 book aggregator needs instant access to the **Best Bid** ($\\max p_{\\text{bid}}$) and **Best Ask** ($\\min p_{\\text{ask}}$). An array-backed binary heap delivers **$O(1)$ top-of-book lookup** and **$O(\\log M)$ insertion/extraction** over $M$ active price levels without pointer-heavy tree nodes.\n\n### 1. Implicit Array Representation (Zero Pointers)\nFor 0-indexed node $i$:\n$$\\text{parent}(i) = \\lfloor (i - 1) / 2 \\rfloor, \\quad \\text{left}(i) = 2i + 1, \\quad \\text{right}(i) = 2i + 2.$$\n- **Min-Heap invariant** (Ask side): $A[\\text{parent}(i)] \\le A[i]$, so $A[0]$ is always the lowest ask price.\n- **Max-Heap invariant** (Bid side): Negate integer price ticks (`-bid_ticks`) in Python's min-heap `heapq` so $A[0]$ is the highest bid (`-A[0]`).\n\n### 2. Lazy Deletion for $O(\\log M)$ Cancellations\nStandard binary heaps do not support $O(\\log M)$ arbitrary-key removal without an index map. In order-book feeds where cancellations arrive constantly:\n1. Maintain a side hash map `levels: dict[int, int]` mapping `price_ticks -> live_qty`.\n2. On `CANCEL` or fill reducing `levels[px]` to `0`, delete `px` from `levels` without touching the heap (`O(1)`).\n3. On `best_bid()` / `best_ask()`, **lazily pop** stale heap tops (`while heap and live_levels.get(top, 0) <= 0: heappop(heap)`). Each inserted level is popped at most once, preserving **$O(\\log M)$ amortized** per event!\n\n### 3. `heapify` in $O(M)$ Time\nBuilding a heap bottom-up via Floyd's `sift_down` takes $\\sum_{h=0}^{\\lfloor \\log_2 M \\rfloor} \\lceil M / 2^{h+1} \\rceil \\cdot h = O(M)$ — strictly faster than $M$ repeated `heappush` calls ($O(M \\log M)$).",
+  "syllabusPoints": [
+    "Derive implicit array index formulas (`parent`, `left`, `right`) and Floyd's O(M) bottom-up `heapify` complexity bound.",
+    "Implement dual Min-Heap (Asks) and negated Max-Heap (Bids) top-of-book trackers using `heapq`.",
+    "Apply lazy deletion backed by a price-level quantity map to handle cancellations in O(1) update / amortized O(log M) top-of-book pop.",
+    "Detect and resolve crossed-book matching conditions using top-of-book heap invariants."
+  ],
+  "starterLabTitle": "Lazy-Deletion Dual-Heap Top-of-Book Engine",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script (no external network required)\nimport heapq\nimport numpy as np\n\n\nclass DualHeapTopOfBook:\n    \"\"\"O(1) BBO lookup (amortized O(log M) lazy cleanup) over integer tick levels.\"\"\"\n\n    def __init__(self) -> None:\n        self._bid_heap: list[int] = []   # stores negated price_ticks\n        self._ask_heap: list[int] = []   # stores positive price_ticks\n        self._bids: dict[int, int] = {}  # price_ticks -> live qty\n        self._asks: dict[int, int] = {}\n\n    def set_level(self, side: str, price_ticks: int, qty: int) -> None:\n        if side == \"B\":\n            if qty <= 0:\n                self._bids.pop(price_ticks, None)\n            else:\n                if price_ticks not in self._bids:\n                    heapq.heappush(self._bid_heap, -price_ticks)\n                self._bids[price_ticks] = qty\n        elif side == \"A\":\n            if qty <= 0:\n                self._asks.pop(price_ticks, None)\n            else:\n                if price_ticks not in self._asks:\n                    heapq.heappush(self._ask_heap, price_ticks)\n                self._asks[price_ticks] = qty\n        else:\n            raise ValueError(f\"Unknown side: {side}\")\n\n    def best_bid(self) -> tuple[int, int] | None:\n        while self._bid_heap:\n            px = -self._bid_heap[0]\n            qty = self._bids.get(px, 0)\n            if qty > 0:\n                return px, qty\n            heapq.heappop(self._bid_heap)\n        return None\n\n    def best_ask(self) -> tuple[int, int] | None:\n        while self._ask_heap:\n            px = self._ask_heap[0]\n            qty = self._asks.get(px, 0)\n            if qty > 0:\n                return px, qty\n            heapq.heappop(self._ask_heap)\n        return None\n\n    def spread_ticks(self) -> int | None:\n        b = self.best_bid()\n        a = self.best_ask()\n        if b is None or a is None:\n            return None\n        return a[0] - b[0]\n\n\nif __name__ == \"__main__\":\n    book = DualHeapTopOfBook()\n    updates = [\n        (\"B\", 10000, 120), (\"B\", 10002, 80), (\"B\", 10001, 50),\n        (\"A\", 10005, 90), (\"A\", 10004, 60),\n        (\"B\", 10002, 0),   # Cancel best bid -> lazy deletion\n        (\"A\", 10004, 0),   # Cancel best ask -> lazy deletion\n    ]\n    for s, px, q in updates:\n        book.set_level(s, px, q)\n\n    bbo_bid = book.best_bid()\n    bbo_ask = book.best_ask()\n    spread = book.spread_ticks()\n    assert bbo_bid == (10001, 50), f\"Unexpected best bid: {bbo_bid}\"\n    assert bbo_ask == (10005, 90), f\"Unexpected best ask: {bbo_ask}\"\n    assert spread == 4\n    mid_arr = np.array([bbo_bid[0], bbo_ask[0]], dtype=np.float64) * 0.01\n    print(f\"BBO Bid={bbo_bid}, Ask={bbo_ask}, Spread={spread} ticks, Mid={mid_arr.mean():.4f}\")\n",
+  "antigravityBuildPrompt": "Build a production-grade Dual-Heap L2 Order Book Aggregator in Python 3.12 + NumPy with strict invariants: integer-tick levels, lazy deletion with periodic stale-entry compaction when heap length exceeds 2x live levels, O(1) amortized BBO queries, and crossed-book alert detection.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "In a 0-indexed array-backed binary heap, where are the parent and right child of node index `i` located?",
+      "options": [
+        "`parent = i // 2`, `right = 2 * i + 1`",
+        "`parent = (i - 1) // 2`, `right = 2 * i + 2`",
+        "`parent = i - 1`, `right = i + 2`",
+        "`parent = (i + 1) // 2`, `right = 2 * i`"
+      ],
+      "correctIndex": 1,
+      "explanation": "With root at index 0, node 0's children are at 1 and 2 (`2*0+1`, `2*0+2`). In general, `left = 2i + 1`, `right = 2i + 2`, and the inverse parent index is `(i - 1) // 2` for `i > 0`."
+    },
+    {
+      "id": "q2",
+      "stem": "Why does Floyd's bottom-up `heapq.heapify` take $O(M)$ time rather than $O(M \\log M)$?",
+      "options": [
+        "It uses Python's `timsort` under the hood.",
+        "Half the nodes are leaves requiring 0 swaps, a quarter sift down at most 1 level, and the work sum $\\sum_{h=0}^{\\log M} \\frac{M}{2^{h+1}} h$ converges to $O(M)$.",
+        "It skips sorting the right subtree.",
+        "CPython runs `heapify` on a background thread."
+      ],
+      "correctIndex": 1,
+      "explanation": "Most nodes sit near the bottom of the heap where `sift_down` depth is tiny. The geometric series $\\sum_{h \\ge 1} h / 2^h = 2$ bounds total comparisons/swaps by $2M = O(M)$."
+    },
+    {
+      "id": "q3",
+      "stem": "How does lazy deletion handle an `O(1)` cancellation of an arbitrary price level inside a `heapq`-backed order book?",
+      "options": [
+        "It scans the heap array linearly to find and delete the price.",
+        "It marks the level deleted/zero in a hash map (`dict`) and discards stale heap entries only when they reach index `0` during a `best_bid()`/`best_ask()` peek.",
+        "It rebuilds the entire heap with `heapify` on every cancel.",
+        "It stores orders in a sorted Python `list`."
+      ],
+      "correctIndex": 1,
+      "explanation": "Deleting from `live_levels[px]` is $O(1)$. Stale entries remain in the heap until they float to the root, where `while top not in live_levels: heappop(heap)` pops each level at most once."
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+name: Build QuantApex OS Native ARM64 APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+    tags: [ "v*" ]
+  pull_request:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    name: Compile ARM64 Native Kotlin + Compose + Chaquopy APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 (Chaquopy Wheel Bundler & Asset Verifier)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js 22 & Compile WGSL Shaders (vercel-labs/vgpu + Libraries.dev)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate WGSL Render/Compute Shaders via vgpu & Emit Native Manifest
+        working-directory: tools/gpu-build-pipeline
+        run: |
+          npm install --no-audit --no-fund || true
+          npm run validate-and-emit
+
+      - name: Run Pre-Flight Asset, Exclusion & Kotlin Integrity Audit
+        run: python3 scripts/verify_assets_and_exclusions.py
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Set up Android SDK (Platform 35 & Build-Tools 35.0.0)
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK Licenses & Ensure Build-Tools 35
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.10.2 with Build Cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Run JVM Quant Engine Unit Tests & Compile Installable ARM64 Debug & Release APKs
+        run: gradle testDebugUnitTest assembleDebug assembleRelease --stacktrace --no-daemon
+
+      - name: Stage Named Installable APKs
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/QuantApexOS-arm64-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/QuantApexOS-arm64-release.apk
+          ls -lh dist/
+
+      - name: Upload Installable Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuantApexOS-arm64-debug-apk
+          path: dist/QuantApexOS-arm64-debug.apk
+          retention-days: 30
+
+      - name: Upload Installable Release APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuantApexOS-arm64-release-apk
+          path: dist/QuantApexOS-arm64-release.apk
+          retention-days: 90
+
+      - name: Publish Latest APK to GitHub Releases (on Tag or Main Push)
+        if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'latest-arm64' }}
+          name: "QuantApex OS (Samsung Galaxy Tab S7 FE Native ARM64 Build)"
+          body: |
+            Automated Zero-PC Native Android Build (`arm64-v8a`) with Kotlin 2.0, Jetpack Compose Material 3, Native Canvas Simulators, Wacom EMR S-Pen Engine, and Chaquopy CPython 3.12 + NumPy.
+          files: |
+            dist/QuantApexOS-arm64-release.apk
+            dist/QuantApexOS-arm64-debug.apk
+          prerelease: false

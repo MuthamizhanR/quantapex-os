@@ -1,0 +1,220 @@
+{
+  "moduleId": "py_internals_01",
+  "version": 1,
+  "title": "CPython 3.12 Internals, Memory Layout & Algorithmic Complexity",
+  "category": "TRACK_PY",
+  "difficulty": "INSTITUTIONAL",
+  "questionCount": 15,
+  "questions": [
+    {
+      "id": "py_01",
+      "stem": "On 64-bit CPython 3.12, you store 1,000,000 distinct IEEE-754 double-precision mid-prices in a Python `list[float]` versus a 1D `numpy.ndarray(dtype=np.float64)`. Ignoring `ob_item` over-allocation slack, what is the exact heap memory footprint ratio (`list[float]` / `ndarray`) for the elements and pointer array?",
+      "codeSnippet": "import sys, numpy as np\npy_list = [100.0 + i * 1e-4 for i in range(1_000_000)]\nnp_arr  = np.arange(1_000_000, dtype=np.float64) * 1e-4 + 100.0",
+      "options": [
+        "1.5x (12 MB vs 8 MB)",
+        "2.0x (16 MB vs 8 MB)",
+        "4.0x (32 MB vs 8 MB)",
+        "8.0x (64 MB vs 8 MB)"
+      ],
+      "correctIndex": 2,
+      "explanation": "In 64-bit CPython 3.12, each `PyFloatObject` occupies 24 bytes: 16-byte `PyObject` header (`ob_refcnt` + `ob_type`) plus an 8-byte C `double ob_fval`. A `list` stores an array (`ob_item`) of 8-byte `PyObject*` pointers, adding 8 bytes per element. Thus 10^6 unique floats require 10^6 * (24 + 8) = 32,000,000 bytes (~32 MB), plus pointer dispersion across obmalloc arenas. A contiguous `np.float64` array packs raw 8-byte doubles with zero per-element headers: 10^6 * 8 = 8,000,000 bytes (8 MB). Ratio = 32 MB / 8 MB = 4.0x.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy experiment verifying `sys.getsizeof(1.0)` (24 bytes), measuring `tracemalloc` peak RSS delta for 1,000,000 unique floats in a `list` vs `np.float64` array, and timing a sequential dot product to quantify pointer-chasing cache misses."
+    },
+    {
+      "id": "py_02",
+      "stem": "In CPython 3.12's refactored `PyLongObject` (`Include/cpython/longintrepr.h`), `ob_size` was replaced by `uintptr_t lv_tag` plus `digit ob_digit[1]` where each `digit` holds 30 payload bits (`uint32_t`). What do `sys.getsizeof(1 << 29)` and `sys.getsizeof(1 << 30)` return on 64-bit CPython 3.12?",
+      "codeSnippet": "import sys\nprint(sys.getsizeof(1 << 29), sys.getsizeof(1 << 30))",
+      "options": [
+        "24 bytes and 28 bytes",
+        "28 bytes and 28 bytes",
+        "28 bytes and 32 bytes",
+        "32 bytes and 36 bytes"
+      ],
+      "correctIndex": 2,
+      "explanation": "In 64-bit CPython 3.12, `PyObject` is 16 bytes and `lv_tag` (`uintptr_t`) is 8 bytes, placing `ob_digit[0]` at byte offset 24. Because `PyLong_SHIFT = 30`, values strictly below 2^30 (such as 2^29) require 1 `uint32_t` digit: 24 + 4 = 28 bytes. The integer `1 << 30` overflows 30 bits and requires 2 digits: 24 + 2 * 4 = 32 bytes. Note that `0` also allocates 1 digit placeholder in `PyLongObject` (28 bytes).",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 script using `sys.getsizeof` across powers of 2 from `1 << 0` to `1 << 120` to plot the exact 30-bit `digit` step boundaries of `PyLongObject` and inspect the C struct layout with `ctypes`."
+    },
+    {
+      "id": "py_03",
+      "stem": "When appending elements one by one to an empty `list` in CPython 3.12, `list_resize` allocates capacity according to `(newsize >> 3) + (newsize < 9 ? 3 : 6) + newsize` (masked down to a multiple of 4). What is the exact capacity sequence (number of `PyObject*` slots) as length grows from 0 to 17?",
+      "codeSnippet": "import sys\nlst = []\n# Capacity = (sys.getsizeof(lst) - 56) // 8",
+      "options": [
+        "0 -> 1 -> 2 -> 4 -> 8 -> 16 -> 32",
+        "0 -> 4 -> 8 -> 16 -> 24 -> 32",
+        "0 -> 4 -> 8 -> 12 -> 16 -> 20",
+        "0 -> 8 -> 16 -> 24 -> 32"
+      ],
+      "correctIndex": 1,
+      "explanation": "An empty `PyListObject` is 56 bytes (`PyGC_Head` 16B + `PyVarObject` 24B + `ob_item` 8B + `allocated` 8B). At `newsize=1`: `1 + 0 + 3 = 4`. At `newsize=5`: `5 + 0 + 3 = 8`. At `newsize=9`: `9 + 1 + 6 = 16`. At `newsize=17`: `17 + 2 + 6 = 25`, rounded down to a multiple of 4 (`25 & ~3 = 24`). Thus the exact capacity progression is 0, 4, 8, 16, 24, 32, preserving amortized O(1) append without doubling-induced 2x memory spikes on large lists (~12.5% growth asymptotically).",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 script that appends 10,000 items to a list while recording `(len(lst), (sys.getsizeof(lst) - 56) // 8)` on every reallocation event to verify the ~12.5% asymptotic growth factor."
+    },
+    {
+      "id": "py_04",
+      "stem": "PEP 683 introduced Immortal Objects in CPython 3.12 (`None`, `True`, `False`, small ints `[-5, 256]`, interned strings). Why does marking these objects immortal with `_Py_IMMORTAL_REFCNT` significantly improve performance in multi-subinterpreter or read-heavy workloads?",
+      "codeSnippet": null,
+      "options": [
+        "Immortal objects bypass the GIL entirely and are mutated lock-free across threads.",
+        "Immortal objects live in CPU L1d registers rather than heap pages.",
+        "`Py_INCREF` / `Py_DECREF` skip writing to `ob_refcnt` when the immortal sentinel bit is set, eliminating CPU cache-line dirtying (MESI invalidations) and preventing deallocation.",
+        "Immortal objects are automatically compiled to AVX-512 constants by CPython's JIT."
+      ],
+      "correctIndex": 2,
+      "explanation": "Before PEP 683, every function returning `None` or passing `True` executed `Py_INCREF`/`Py_DECREF`, mutating the shared `ob_refcnt` field on the same cache line. In subinterpreters (PEP 684) or C extensions releasing the GIL, concurrent writes to `ob_refcnt` cause severe MESI cache-line ping-pong and potential refcount corruption. By setting `_Py_IMMORTAL_REFCNT` (checked via high-bit / `UINT32_MAX` comparison), `Py_INCREF`/`Py_DECREF` become read-only branches that never dirty the cache line.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 `ctypes` inspector that reads `ob_refcnt` directly from `id(None)`, `id(True)`, `id(42)`, and `id(10_000_000)` to demonstrate immortal vs mortal reference counts."
+    },
+    {
+      "id": "py_05",
+      "stem": "Consider a high-throughput tick struct `Quote` holding 4 `float` attributes (`bid`, `ask`, `bid_sz`, `ask_sz`). Comparing a standard Python class (`__dict__`) against a class defining `__slots__ = ('bid', 'ask', 'bid_sz', 'ask_sz')` in 64-bit CPython 3.12, why does `__slots__` cut per-instance memory and speed up attribute access?",
+      "codeSnippet": "class SlottedQuote:\n    __slots__ = ('bid', 'ask', 'bid_sz', 'ask_sz')\n    def __init__(self, b, a, bs, asz):\n        self.bid, self.ask, self.bid_sz, self.ask_sz = b, a, bs, asz",
+      "options": [
+        "`__slots__` compiles Python floats into unboxed C `double` fields inside the struct.",
+        "`__slots__` replaces the per-instance hash table (`__dict__`) and `__weakref__` pointer with fixed-offset `PyObject*` slots inside the instance struct, accessed in O(1) via pointer arithmetic.",
+        "`__slots__` moves all instances onto the stack instead of `obmalloc` heap pools.",
+        "`__slots__` disables reference counting on the four float attributes."
+      ],
+      "correctIndex": 1,
+      "explanation": "Standard classes carry a pointer to a key-sharing `PyDictValues` / `PyDictObject` (plus a `__weakref__` pointer), incurring dictionary resizing and hash probing on dynamic attributes. Defining `__slots__` omits `__dict__` and `__weakref__`, embedding four 8-byte `PyObject*` descriptors at fixed byte offsets from `PyObject* self`. Attribute lookup becomes a direct `*(PyObject**)((char*)self + offset)` dereference—still storing boxed `PyFloatObject*` pointers (unlike Cython `cdef` doubles), but eliminating dictionary overhead.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 benchmark comparing memory RSS (`tracemalloc`) and attribute read/write throughput for 500,000 instances of a standard class, `@dataclass`, `@dataclass(slots=True)`, and a `numpy` structured array."
+    },
+    {
+      "id": "py_06",
+      "stem": "In CPython 3.12's PEP 659 Specializing Adaptive Interpreter, why does wrapping a tight numerical loop inside a local function (`def compute(...)`) execute substantially faster than running the exact same loop at module top-level?",
+      "codeSnippet": "def compute(n: int) -> float:\n    acc = 0.0\n    for i in range(n):\n        acc += i * 0.5\n    return acc",
+      "options": [
+        "Module-level loops cannot use PEP 659 `BINARY_OP` specialization.",
+        "Inside a function, local variables compile to `LOAD_FAST` / `STORE_FAST` (direct O(1) C array indexing into `frame->localsplus`), whereas module scope uses `LOAD_NAME` / `LOAD_GLOBAL` dictionary lookups.",
+        "CPython 3.12 automatically lowers function bodies to LLVM machine code after 8 iterations.",
+        "Module scope disables integer-to-float promotion caching."
+      ],
+      "correctIndex": 1,
+      "explanation": "Inspecting `dis.dis(compute)` shows `LOAD_FAST` and `STORE_FAST`, which index directly into the pre-allocated C array `frame->localsplus[idx]`. At module level, variables live in `globals()` (`PyDictObject`), emitting `LOAD_NAME` / `STORE_NAME` (or `LOAD_GLOBAL`) which require dict key hashing/version-tag checks on every iteration. Furthermore, `BINARY_OP` specializes after warmup into `BINARY_OP_ADD_FLOAT` / `BINARY_OP_MULTIPLY_FLOAT`, avoiding generic type dispatch.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 script using `dis.dis(..., adaptive=True)` before and after warming up a float-arithmetic function to inspect how `BINARY_OP` specializes to `BINARY_OP_ADD_FLOAT` and compare `timeit` against module-global variables."
+    },
+    {
+      "id": "py_07",
+      "stem": "Given a C-contiguous NumPy array `A = np.zeros((100, 200), dtype=np.float64)`, you create a view `V = A[:, ::2].T`. What are `V.strides`, `V.shape`, and what happens when you evaluate `V.reshape(-1)`?",
+      "codeSnippet": "import numpy as np\nA = np.zeros((100, 200), dtype=np.float64)\nV = A[:, ::2].T",
+      "options": [
+        "`V.shape == (100, 100)`, `V.strides == (16, 1600)`, and `V.reshape(-1)` returns a zero-copy view.",
+        "`V.shape == (100, 100)`, `V.strides == (16, 1600)`, and `V.reshape(-1)` allocates a fresh O(N) memory copy.",
+        "`V.shape == (200, 100)`, `V.strides == (8, 1600)`, and `V.reshape(-1)` raises a `ValueError`.",
+        "`V.shape == (100, 100)`, `V.strides == (1600, 16)`, and `V.reshape(-1)` returns a zero-copy view."
+      ],
+      "correctIndex": 1,
+      "explanation": "`A` has shape `(100, 200)` and C-contiguous strides `(200 * 8, 8) = (1600, 8)` bytes. Slicing `A[:, ::2]` halves columns to 100 and doubles the column stride to `16` bytes: shape `(100, 100)`, strides `(1600, 16)`. Transposing `.T` swaps axes, yielding `V.shape == (100, 100)` and `V.strides == (16, 1600)`. Because no single constant byte stride can represent a flat 1D traversal across non-contiguous columns spaced by 1600 bytes while stepping 16 bytes along rows, `V.reshape(-1)` cannot return a view and silently allocates an O(N) contiguous copy (`np.shares_memory(V, V.reshape(-1))` is `False`).",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy experiment verifying `V.strides`, `V.flags`, and `np.shares_memory(A, V.reshape(-1))` vs `V.ravel()` vs setting `V.shape = (-1,)` (which raises `AttributeError` when a copy is required)."
+    },
+    {
+      "id": "py_08",
+      "stem": "A C-contiguous covariance matrix `C` has shape `(4096, 4096)` and `dtype=np.float64` on a CPU with 64-byte L1 cache lines. Neglecting SIMD vectorization differences, why is `C.sum(axis=1)` dramatically faster than `C.sum(axis=0)` when written as a naive inner loop over the reduction axis?",
+      "codeSnippet": "C = np.random.randn(4096, 4096)\nrow_sums = C.sum(axis=1)  # reduces across contiguous axis 1\ncol_sums = C.sum(axis=0)  # reduces across strided axis 0",
+      "options": [
+        "`axis=1` uses 32-bit floats internally while `axis=0` promotes to 128-bit floats.",
+        "Along `axis=1`, consecutive elements are 8 bytes apart so 8 `float64`s are utilized per 64-byte cache line; along `axis=0`, consecutive elements are `32,768` bytes apart (512 cache lines), wasting 7/8 of every cache line fetched if unblocked and thrashing TLB/L1 sets.",
+        "`axis=0` triggers the GIL while `axis=1` releases it.",
+        "`axis=0` allocates a Python `list` of column pointers before summing."
+      ],
+      "correctIndex": 1,
+      "explanation": "Row stride of `C` is `4096 * 8 = 32,768` bytes (32 KiB, an exact power-of-2 multiple!). Reducing down a column steps by 32 KiB per element—meaning each 64-byte cache line fetch delivers only 1 useful `float64` (12.5% bandwidth efficiency) and maps consecutive rows to the same L1 cache sets (set-associative conflict misses) and 4 KiB page boundaries (TLB misses). Reducing along `axis=1` streams sequentially across memory, saturating hardware prefetchers and consuming all 8 `float64` values per 64-byte cache line.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy cache-locality benchmark measuring latency of row-major vs column-major manual reductions on power-of-two `(4096, 4096)` vs `(4097, 4097)` matrices to expose cache-set conflict misses."
+    },
+    {
+      "id": "py_09",
+      "stem": "You decorate an order-book matching kernel with `@numba.njit`. Which Python construct inside that function will cause Numba's type inference to fail at compile time rather than silently lowering to fast LLVM IR?",
+      "codeSnippet": "@njit\ndef eval_signal(x: float, flag: bool):\n    if flag:\n        return x * 1.05\n    return None",
+      "options": [
+        "Returning `float64` on one branch and `None` on another without `Optional` unification, or appending heterogeneous types to a `list`.",
+        "Using a `while` loop with an integer index counter.",
+        "Calling `math.exp` and `math.sqrt` on scalar `float64` inputs.",
+        "Indexing a 2D `np.float64` array with `arr[i, j]`."
+      ],
+      "correctIndex": 0,
+      "explanation": "Numba `@njit` (nopython mode) compiles functions to statically typed LLVM IR without `PyObject*` boxing. Returning `float64` vs `None` forces `OptionalType(float64)` (which works only in restricted contexts and breaks downstream arithmetic/SIMD vectorization), while heterogeneous Python `list`s cannot be typed as homogeneous `numba.typed.List`. Standard loops, `math` transcendental intrinsics, and `arr[i, j]` lower cleanly to native machine instructions.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + Numba experiment testing `@njit` type unification failures, inspecting `.inspect_types()` and `.inspect_asm()` to verify AVX2/NEON vectorization when returning `np.nan` vs `None`."
+    },
+    {
+      "id": "py_10",
+      "stem": "You have 4 CPU cores and spawn 4 `concurrent.futures.ThreadPoolExecutor` threads. Task A runs a pure-Python Monte Carlo loop (`for _ in range(10**7): ...`). Task B calls `np.linalg.svd(M)` on independent `1000x1000` matrices. What speedup over 1 thread do you observe for Task A vs Task B?",
+      "codeSnippet": null,
+      "options": [
+        "Task A: ~4x speedup; Task B: ~1x (no speedup).",
+        "Task A: ~1x (often <1x due to GIL contention); Task B: ~3-4x speedup (assuming single-threaded BLAS per worker).",
+        "Both Task A and Task B achieve ~4x speedup in CPython 3.12.",
+        "Both Task A and Task B achieve ~1x because `ThreadPoolExecutor` is single-core."
+      ],
+      "correctIndex": 1,
+      "explanation": "In standard CPython 3.12 (default GIL build), bytecode evaluation in Task A requires holding the GIL (`sys.getswitchinterval()` = 5ms); threads serialize on the GIL and pay context-switch overhead, yielding <=1x throughput. In Task B, NumPy wraps LAPACK/BLAS calls in `Py_BEGIN_ALLOW_THREADS` / `Py_END_ALLOW_THREADS`, releasing the GIL while executing native C/Fortran SVD routines across all 4 cores (provided `OMP_NUM_THREADS=1` / `OPENBLAS_NUM_THREADS=1` prevents nested oversubscription).",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 benchmark comparing `ThreadPoolExecutor(max_workers=4)` vs `ProcessPoolExecutor(max_workers=4)` on pure-Python loops vs `np.linalg.svd` with `OPENBLAS_NUM_THREADS=1`."
+    },
+    {
+      "id": "py_11",
+      "stem": "You maintain a streaming rolling window of the last `W = 10,000` trade ticks to compute rolling VWAP. Why is `list.pop(0)` catastrophic compared to `collections.deque(maxlen=W)` or a pre-allocated NumPy ring buffer?",
+      "codeSnippet": "# Anti-pattern:\nwindow.append(px)\nif len(window) > 10_000:\n    window.pop(0)",
+      "options": [
+        "`list.pop(0)` triggers a full cyclic garbage collection pass on every call.",
+        "`list.pop(0)` executes an O(W) `memmove` shifting 9,999 `PyObject*` pointers (~80 KB) left on every tick, whereas `deque` is an O(1) doubly-linked list of 64-pointer C blocks and a ring buffer is O(1) index modulo.",
+        "`list.pop(0)` reallocates a brand-new `list` object on every pop.",
+        "`collections.deque` stores unboxed C floats whereas `list` stores Python floats."
+      ],
+      "correctIndex": 1,
+      "explanation": "`list` is backed by a contiguous array of `PyObject*` pointers (`ob_item`). Removing index `0` requires `memmove(ob_item, ob_item + 1, (n - 1) * sizeof(PyObject*))`, making `N` streaming ticks O(N * W) work (~80 KB shifted per tick for W=10,000). `collections.deque` uses a doubly-linked list of fixed 64-element C blocks, achieving strict O(1) `append` and `popleft` without shifting. An even faster quant pattern is a pre-allocated `np.ndarray` ring buffer with `idx = (idx + 1) % W` and O(1) incremental numerator/denominator updates.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 benchmark comparing 100,000 rolling VWAP updates across `list.pop(0)`, `collections.deque(maxlen=10000)`, and a NumPy ring buffer, plotting latency percentiles (p50, p99, p99.9)."
+    },
+    {
+      "id": "py_12",
+      "stem": "In a production L2/L3 Limit Order Book engine handling millions of `ADD`, `CANCEL(order_id)`, and `MATCH` events where `N` = resting orders and `M` = active price levels (`N >> M`), what is the optimal hybrid data structure and its worst-case complexities for `CANCEL(order_id)` and `BEST_BID`?",
+      "codeSnippet": null,
+      "options": [
+        "A single Python `heapq` of `(price, order_id)`: `CANCEL` is O(log N), `BEST_BID` is O(1).",
+        "A sorted `list` of price levels + binary search: `CANCEL` is O(N), `BEST_BID` is O(1).",
+        "Hash map (`order_id -> OrderNode`) + intrusive doubly-linked FIFO list per `PriceLevel` + balanced tree / sorted map of active `PriceLevel`s: `CANCEL` (non-empty level) is O(1) (O(log M) if level empties), `BEST_BID` is O(1).",
+        "Hash map of `order_id -> price` + unsorted `list` of levels: `CANCEL` is O(1), `BEST_BID` is O(M)."
+      ],
+      "correctIndex": 2,
+      "explanation": "A heap cannot delete arbitrary `order_id`s in O(1) without lazy-deletion tombstones that bloat memory; a flat sorted list shifts O(M) elements on new price levels. The institutional L3 architecture combines: (1) an O(1) hash map `order_id -> OrderNode` storing price-level pointer and `prev`/`next` node links; (2) an intrusive FIFO doubly-linked list inside each `PriceLevel` so unlinking a cancelled node is O(1); and (3) a balanced BST (or B-tree / `SortedDict`) over the `M` active price levels plus a cached `best_bid`/`best_ask` pointer. Thus `BEST_BID` is O(1), `CANCEL` within a level is O(1), and removing an emptied price level is O(log M).",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 L3 Limit Order Book using `__slots__` intrusive doubly-linked nodes, a `dict` order index, and `bisect` price levels, verifying FIFO price-time priority and O(1) mid-queue cancellation."
+    },
+    {
+      "id": "py_13",
+      "stem": "CPython's cyclic garbage collector tracks container objects in 3 generations with default thresholds `(700, 10, 10)`. During a latency-critical backtest loop allocating temporary cycles or `DataFrame` views, why do periodic 5-50 ms tail-latency spikes occur, and what does `gc.freeze()` do?",
+      "codeSnippet": "import gc\n# Warmup: load static reference tables, then:\ngc.freeze()\ngc.set_threshold(50_000, 10, 10)",
+      "options": [
+        "`gc.freeze()` disables reference counting globally so objects are never freed.",
+        "Spikes occur when Gen-2 collections walk all long-lived container objects; `gc.freeze()` moves all currently tracked objects into a permanent generation excluded from future cyclic GC traversals while keeping O(1) reference counting active.",
+        "`gc.freeze()` compresses all Python `dict`s into read-only `MappingProxyType`.",
+        "`gc.freeze()` flushes OS swap pages into L3 cache."
+      ],
+      "correctIndex": 1,
+      "explanation": "Reference counting frees acyclic objects deterministically and immediately upon hitting 0. However, CPython's cyclic GC runs stop-the-world mark-and-sweep passes across container generations. Once Gen-2 accumulates large lookup tables or cached ASTs, every Gen-2 trigger traverses millions of live pointers, spiking p99.9 latency. `gc.freeze()` moves all existing tracked containers to a permanent generation so future GC sweeps only inspect newly allocated short-lived containers (like Instagram's production `gc.freeze()` pattern).",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 latency harness that allocates a large static graph of 500,000 container objects, runs a tight loop creating minor cyclic objects, and measures p99/max loop latency with default GC vs `gc.freeze()` vs `gc.disable()`."
+    },
+    {
+      "id": "py_14",
+      "stem": "You receive a packed binary market-data buffer `buf` containing 1,000,000 fixed-width little-endian ITCH-like messages, each 20 bytes: `uint64 timestamp_ns`, `int64 price_ticks`, `uint32 qty`. Why does `np.frombuffer` with a structured `np.dtype` beat `struct.Struct('<QqI').iter_unpack(buf)` by >50x?",
+      "codeSnippet": "dt = np.dtype([('ts', '<u8'), ('px', '<i8'), ('qty', '<u4')], align=False)\nmsgs = np.frombuffer(buf, dtype=dt)",
+      "options": [
+        "`np.frombuffer` parses the entire 20 MB buffer in O(1) by wrapping the existing memory pointer without allocating Python objects, whereas `iter_unpack` allocates 1,000,000 Python tuples and 3,000,000 `PyLongObject`s.",
+        "`struct.Struct` runs on a background thread and acquires the GIL per byte.",
+        "`np.frombuffer` automatically decompresses zstd market-data frames.",
+        "`align=False` forces SIMD alignment padding to 64 bytes per message."
+      ],
+      "correctIndex": 0,
+      "explanation": "`np.frombuffer` creates a zero-copy NumPy view directly over `buf`'s memory address in O(1) time and O(1) extra memory—no bytes are copied and zero `PyObject`s are created. With `align=False`, `dt.itemsize` is strictly `8 + 8 + 4 = 20` bytes matching packed wire layout, enabling vectorized queries like `msgs['px'][msgs['qty'] > 100]`. By contrast, `iter_unpack` allocates 1M 3-tuples and 3M boxed `PyLongObject`s (~150+ MB of heap churn).",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy binary wire parser that generates a 20 MB synthetic packed ITCH stream, compares `struct.iter_unpack` vs zero-copy `np.frombuffer` + `memoryview`, and computes VWAP over filtered trades."
+    },
+    {
+      "id": "py_15",
+      "stem": "In IEEE-754 `float64` (53-bit significand), your backtest tracks cumulative PnL starting at `equity = 1e9` ($1 billion) and adds 10,000 tiny rebates of `5e-8` each (`equity += 5e-8`). What is `equity - 1e9` after the loop finishes?",
+      "codeSnippet": "equity = 1e9\nfor _ in range(10_000):\n    equity += 5e-8\nprint(equity - 1e9)",
+      "options": [
+        "`0.0005` (exact sum `10000 * 5e-8`)",
+        "`0.0005960464477539062` (rounded up by 19.2%)",
+        "`0.0` (100% of all 10,000 additions are completely swamped)",
+        "`-0.0005` (sign-bit underflow)"
+      ],
+      "correctIndex": 2,
+      "explanation": "At magnitude `1e9` (`2^29 <= 1e9 < 2^30`), the exponent is 29 and the 52 explicit fraction bits make 1 ULP equal to `2^(29 - 52) = 2^-23 ≈ 1.19209e-7`. Under IEEE-754 round-to-nearest-even, any increment smaller than `0.5 * ULP ≈ 5.96046e-8` rounds to zero relative to `1e9`. Since `5e-8 < 5.96046e-8`, every single addition `1e9 + 5e-8` evaluates back to `1e9`, losing 100% of the PnL! Using integer fixed-point ticks, Kahan compensated summation, or `math.fsum` prevents swamping.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 numerical precision lab comparing naive `float64` accumulation, Kahan summation, `math.fsum`, and integer fixed-point ticks on `1e9 + 10_000 * 5e-8` and `1e9 + 10_000 * 1e-7`."
+    }
+  ]
+}

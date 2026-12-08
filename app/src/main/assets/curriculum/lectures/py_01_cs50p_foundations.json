@@ -1,0 +1,51 @@
+{
+  "id": "py_01_cs50p_foundations",
+  "coreNotesMarkdown": "## Core Architecture / Derivation: Bare-Metal Python Types & IEEE-754 Representation\n\nIn quantitative systems, every Python value is a heap-allocated C struct referenced by a 64-bit pointer (`PyObject *`), NOT an unboxed machine register primitive. Understanding this boundary prevents silent precision drift in pricing engines and pointer-chasing latency in tick handlers.\n\n### 1. CPython Object Model vs Machine Primitives\nEvery Python `float` is a `PyFloatObject` (`Include/cpython/floatobject.h`):\n```c\ntypedef struct {\n    PyObject_HEAD          // 16 bytes on 64-bit: ob_refcnt (8B) + ob_type (8B)\n    double ob_fval;        // 8 bytes: IEEE-754 binary64 payload\n} PyFloatObject;           // Total: 24 bytes per scalar float\n```\nBy contrast, a raw C `double` is 8 bytes on the stack or in a CPU `XMM`/`V` register. When Python evaluates `a + b` on two floats, CPython dereferences both pointers, checks `Py_TYPE(a)` and `Py_TYPE(b)`, extracts `ob_fval`, executes `addsd`, and allocates/recycles a new `PyFloatObject` on the freelist.\n\n### 2. IEEE-754 Binary64 Pricing Hazards\nAn IEEE-754 `double` encodes:\n$$x = (-1)^s \\times \\left(1 + \\sum_{k=1}^{52} b_{52-k} 2^{-k}\\right) \\times 2^{e - 1023}$$\nwith 1 sign bit, 11 exponent bits, and 52 explicit significand bits ($53$ bits of precision, $\\epsilon_{\\text{mach}} = 2^{-52} \\approx 2.22 \\times 10^{-16}$).\n\nBecause decimal tick increments such as `$0.01` ($10^{-2}$) or `$0.05` have non-terminating base-2 expansions:\n$$0.1_{10} = 0.0001100110011\\ldots_2$$\n`0.1 + 0.2 == 0.3` evaluates to `False` (`0.30000000000000004`). In an order book or ledger:\n- **Never** index price-level hash maps by raw `float` keys (`book[100.1 + 0.2]` misses `book[100.3]`).\n- **Always** represent discrete tick prices as **integer ticks** (`int64_t`: `price_ticks = round(price / tick_size)`) or `decimal.Decimal` with explicit quantization (`ROUND_HALF_EVEN`) for settlement accounting.\n\n### 3. Function Binding, Mutability & Late-Binding Traps\nPython passes **object references by value**. Rebinding a parameter (`x = x + 1`) creates a new local binding; mutating a container (`buf.append(tick)`) mutates the caller's object in place. Default mutable arguments (`def push(item, q=[])`) bind the list once at `def` compile time on `fn.__defaults__`, leaking state across invocations.",
+  "syllabusPoints": [
+    "Analyze CPython's PyObject_HEAD (16-byte) and PyFloatObject (24-byte) heap overhead versus unboxed 8-byte IEEE-754 doubles.",
+    "Derive why base-10 tick sizes (0.01, 0.05) fail exact binary64 representation and corrupt float-keyed price ladders.",
+    "Implement deterministic fixed-point integer tick arithmetic and decimal.Decimal quantization for zero-drift PnL ledgers.",
+    "Eliminate mutable default argument leaks and unintended aliasing across Python function call boundaries."
+  ],
+  "starterLabTitle": "Fixed-Point Tick Quantizer & IEEE-754 Drift Audit",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script (no external network required)\nimport sys\nimport math\nfrom decimal import Decimal, ROUND_HALF_EVEN\nimport numpy as np\n\n\ndef audit_ieee754_tick_drift(n_steps: int = 10_000, tick: float = 0.01) -> dict[str, float | int]:\n    \"\"\"Compare naive float64 accumulation against integer-tick and Decimal ledgers.\"\"\"\n    naive_price = 100.0\n    int_ticks = 10_000  # 100.00 in 1-cent integer ticks\n    dec_price = Decimal(\"100.00\")\n    dec_tick = Decimal(\"0.01\")\n\n    for i in range(n_steps):\n        sign = 1 if (i % 3 != 0) else -1\n        naive_price += sign * tick\n        int_ticks += sign\n        dec_price += sign * dec_tick\n\n    exact_from_int = Decimal(int_ticks) * dec_tick\n    float_err = abs(Decimal(str(naive_price)) - exact_from_int)\n    return {\n        \"pyfloat_sizeof_bytes\": sys.getsizeof(naive_price),\n        \"naive_float\": naive_price,\n        \"exact_int_ticks\": int_ticks,\n        \"exact_decimal\": float(exact_from_int),\n        \"abs_ulp_drift\": float(float_err),\n        \"dict_key_collision_safe\": (round(0.1 + 0.2, 10) == 0.3) and ((0.1 + 0.2) != 0.3),\n    }\n\n\ndef quantize_prices_to_ticks(prices: np.ndarray, tick_size: float = 0.05) -> np.ndarray:\n    \"\"\"Convert raw float quotes to deterministic int64 tick indices.\"\"\"\n    inv_tick = 1.0 / tick_size\n    return np.rint(prices * inv_tick).astype(np.int64)\n\n\nif __name__ == \"__main__\":\n    report = audit_ieee754_tick_drift()\n    for k, v in report.items():\n        print(f\"{k}: {v}\")\n\n    raw_quotes = np.array([100.05, 100.10, 100.10 + 0.05, 100.15], dtype=np.float64)\n    ticks = quantize_prices_to_ticks(raw_quotes, tick_size=0.05)\n    assert ticks[2] == ticks[3] == 2003, f\"Expected identical tick 2003, got {ticks}\"\n    assert raw_quotes[2] != raw_quotes[3] or math.isclose(raw_quotes[2], raw_quotes[3])\n    print(\"Quantized int64 ticks:\", ticks.tolist())\n",
+  "antigravityBuildPrompt": "Build a production-grade Fixed-Point Price & PnL Ledger module in Python 3.12 + NumPy with strict invariants: zero float keys in order-book dictionaries, deterministic int64 tick conversion with explicit tick-size divisibility assertions, Decimal(ROUND_HALF_EVEN) cash settlement, and unit tests proving 10^6 sequential fills produce zero cumulative rounding drift.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "Why does using raw IEEE-754 `float` values as dictionary keys in a Limit Order Book cause catastrophic lookup misses?",
+      "options": [
+        "Most base-10 tick increments (e.g., 0.01, 0.05, 0.1) are repeating binary fractions in base-2, so algebraically equal prices (100.1 + 0.2 vs 100.3) produce distinct bit patterns and hashes.",
+        "CPython hashes `float` objects by their memory address `id(x)` rather than numeric value.",
+        "IEEE-754 `double` only supports 24 bits of significand precision, truncating cents above $1,000.",
+        "Python dictionaries convert `float` keys to `int` via floor truncation during hash probing."
+      ],
+      "correctIndex": 0,
+      "explanation": "In IEEE-754 binary64, 0.1 + 0.2 evaluates to 0.30000000000000004 (hex 0x1.3333333333334p-2), whereas 0.3 is 0x1.3333333333333p-2. Because `hash(0.1 + 0.2) != hash(0.3)` and `(0.1 + 0.2) != 0.3`, dict lookups miss the resting price level."
+    },
+    {
+      "id": "q2",
+      "stem": "In 64-bit CPython, what is the memory size of a single scalar `PyFloatObject` (`sys.getsizeof(1.0)`), and why?",
+      "options": [
+        "8 bytes, matching a raw C `double`.",
+        "16 bytes: 8-byte type pointer plus 8-byte `double`.",
+        "24 bytes: 16-byte `PyObject_HEAD` (`ob_refcnt` + `ob_type`) plus 8-byte `double ob_fval`.",
+        "40 bytes: `PyVarObject` header plus heap allocator alignment padding."
+      ],
+      "correctIndex": 2,
+      "explanation": "A non-variable `PyObject_HEAD` on 64-bit CPython consists of `Py_ssize_t ob_refcnt` (8 bytes) and `PyTypeObject *ob_type` (8 bytes). `PyFloatObject` appends `double ob_fval` (8 bytes), totaling 24 bytes."
+    },
+    {
+      "id": "q3",
+      "stem": "What happens when a tick-ingestion helper is defined as `def record_fill(fill, buf=[]): buf.append(fill); return buf`?",
+      "options": [
+        "CPython raises a `SyntaxError` at compile time for mutable defaults.",
+        "A fresh empty list is allocated on every call to `record_fill`.",
+        "The default list is created once at function definition time and stored in `record_fill.__defaults__`, causing state contamination across independent calls.",
+        "The list is allocated on the C stack and freed when the function returns."
+      ],
+      "correctIndex": 2,
+      "explanation": "Default parameter expressions are evaluated once when `def` executes, not per call. Storing `[]` in `__defaults__` shares the exact same `PyListObject` across every call that omits `buf`."
+    }
+  ]
+}

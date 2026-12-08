@@ -1,0 +1,51 @@
+{
+  "id": "quant_01_mit18s096_microstructure",
+  "coreNotesMarkdown": "## Core Mathematical & Microstructure Notes\n\n### 1. Midprice, Microprice & Queue Imbalance\nIn a continuous double-auction Limit Order Book (LOB) with best bid $(P_b, q_b)$ and best ask $(P_a, q_a)$, the naive midprice $m_t = \\frac{P_b + P_a}{2}$ ignores top-of-book size asymmetry. The **volume-weighted microprice** shifts toward the thinner side (which is statistically more likely to deplete first):\n$$P_{\\mu, t} = \\frac{q_b P_a + q_a P_b}{q_b + q_a} = m_t + \\frac{s_t}{2} \\cdot \\frac{q_b - q_a}{q_b + q_a}, \\qquad s_t = P_a - P_b$$\nwhere $I_t = \\frac{q_b - q_a}{q_b + q_a} \\in [-1, +1]$ is the L1 order-book imbalance.\n\n### 2. Cont-Kukanov-Stoikov Order Flow Imbalance (OFI)\nStatic L1 size does not capture incoming cancellations and aggressive sweeps. **OFI** measures net signed liquidity changes at the best quotes between consecutive events $n-1 \\to n$:\n$$e_n = \\Delta V_n^b - \\Delta V_n^a$$\n$$\\Delta V_n^b = q_n^b \\mathbb{I}[P_n^b > P_{n-1}^b] + (q_n^b - q_{n-1}^b)\\mathbb{I}[P_n^b = P_{n-1}^b] - q_{n-1}^b \\mathbb{I}[P_n^b < P_{n-1}^b]$$\n$$\\Delta V_n^a = q_n^a \\mathbb{I}[P_n^a < P_{n-1}^a] + (q_n^a - q_{n-1}^a)\\mathbb{I}[P_n^a = P_{n-1}^a] - q_{n-1}^a \\mathbb{I}[P_n^a > P_{n-1}^a]$$\nCont et al. showed short-horizon midprice changes are approximately linear in contemporaneous OFI: $\\Delta m_k \\approx \\beta \\cdot \\text{OFI}_k$.\n\n### 3. Roll's Bid-Ask Bounce Estimator & Adverse Selection\nTrade prices $p_t = m_t + c \\cdot Q_t$ ($Q_t \\in \\{-1, +1\\}$ trade sign, $c = s/2$) exhibit negative first-order return autocorrelation due to bid-ask bounce even when $m_t$ is a martingale:\n$$\\text{Cov}(\\Delta p_t, \\Delta p_{t-1}) = -c^2 \\implies \\hat{s}_{\\text{Roll}} = 2\\sqrt{\\max(0, -\\text{Cov}(\\Delta p_t, \\Delta p_{t-1}))}$$\nMeanwhile, liquidity providers earn the half-spread $c$ from uninformed flow but lose **adverse selection** whenever informed sweeps shift $m_{t+\\tau}$ against their filled inventory (Glosten-Milgrom).",
+  "syllabusPoints": [
+    "Compute L1 order-book imbalance I_t and volume-weighted microprice P_mu",
+    "Implement exact Cont-Kukanov-Stoikov Order Flow Imbalance (OFI) across quote updates",
+    "Estimate effective bid-ask spread from trade-price lag-1 autocovariance (Roll model)",
+    "Quantify realized spread vs adverse selection markout post-trade"
+  ],
+  "starterLabTitle": "LOB Microprice, Cont-Kukanov-Stoikov OFI & Roll Spread Estimator",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script\nimport numpy as np\n\n\ndef compute_microprice(pb: np.ndarray, qb: np.ndarray, pa: np.ndarray, qa: np.ndarray) -> np.ndarray:\n    return (qb * pa + qa * pb) / (qb + qa)\n\n\ndef compute_ofi(pb: np.ndarray, qb: np.ndarray, pa: np.ndarray, qa: np.ndarray) -> np.ndarray:\n    d_pb = np.diff(pb)\n    d_pa = np.diff(pa)\n    # Bid contribution\n    dv_b = np.where(d_pb > 0, qb[1:], np.where(d_pb == 0, qb[1:] - qb[:-1], -qb[:-1]))\n    # Ask contribution (note: ask price dropping adds supply pressure)\n    dv_a = np.where(d_pa < 0, qa[1:], np.where(d_pa == 0, qa[1:] - qa[:-1], -qa[:-1]))\n    return dv_b - dv_a\n\n\ndef roll_effective_spread(trade_prices: np.ndarray) -> float:\n    dp = np.diff(trade_prices)\n    cov1 = float(np.cov(dp[1:], dp[:-1])[0, 1])\n    return 2.0 * float(np.sqrt(max(0.0, -cov1)))\n\n\nif __name__ == \"__main__\":\n    rng = np.random.default_rng(11)\n    n = 2000\n    mid = 100.0 + np.cumsum(rng.normal(0.0, 0.01, size=n))\n    spread = 0.04\n    pb = np.round(mid - spread / 2, 2)\n    pa = np.round(mid + spread / 2, 2)\n    qb = rng.integers(10, 200, size=n).astype(np.float64)\n    qa = rng.integers(10, 200, size=n).astype(np.float64)\n\n    micro = compute_microprice(pb, qb, pa, qa)\n    ofi = compute_ofi(pb, qb, pa, qa)\n    assert np.all((micro >= pb) & (micro <= pa))\n\n    # Simulate trade ticks bouncing between bid and ask\n    signs = rng.choice([-1.0, 1.0], size=n)\n    trades = mid + (spread / 2.0) * signs\n    est_spread = roll_effective_spread(trades)\n    print(f\"Microprice std-dev from mid: {np.std(micro - (pb + pa) / 2):.5f}\")\n    print(f\"OFI std: {np.std(ofi):.2f} | True spread={spread:.4f}, Roll est={est_spread:.4f}\")\n    assert abs(est_spread - spread) < 0.01\n",
+  "antigravityBuildPrompt": "Implement an L1/L2 microstructure analytics engine in Python 3.12 + NumPy computing microprice, multi-level Order Flow Imbalance (OFI), Roll effective spread, and post-fill markout decomposition (Realized Spread = Effective Spread - Adverse Selection at horizons 1s, 5s, 30s). Include strict zero-lookahead tests and validate OFI regression beta on synthetic LOB updates.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "If best bid is 100.00 (size 900) and best ask is 100.10 (size 100), what is the L1 microprice?",
+      "options": [
+        "100.01",
+        "100.05",
+        "100.09",
+        "100.10"
+      ],
+      "correctIndex": 2,
+      "explanation": "Microprice = (q_b * P_a + q_a * P_b)/(q_b + q_a) = (900*100.10 + 100*100.00)/1000 = 100.09, tilted toward the thin ask likely to lift first."
+    },
+    {
+      "id": "q2",
+      "stem": "In Roll's model of bid-ask bounce (p_t = m_t + (s/2)*Q_t with i.i.d. signs Q_t), why is lag-1 trade return covariance negative?",
+      "options": [
+        "Market makers always short the stock",
+        "Successive trades bounce between bid and ask, creating mean-reverting price reversals of variance s^2/4",
+        "Midprices have positive drift",
+        "Order sizes follow a Poisson process"
+      ],
+      "correctIndex": 1,
+      "explanation": "Delta p_t = Delta m_t + (s/2)(Q_t - Q_{t-1}). Because Q_{t-1} appears with + in Delta p_{t-1} and - in Delta p_t, Cov = -(s/2)^2 = -s^2/4."
+    },
+    {
+      "id": "q3",
+      "stem": "In Cont-Kukanov-Stoikov OFI, when best bid price drops strictly below P_{t-1}^b, what is the bid flow contribution Delta V_t^b?",
+      "options": [
+        "+q_t^b",
+        "q_t^b - q_{t-1}^b",
+        "-q_{t-1}^b (entire prior best-bid queue was depleted or canceled)",
+        "0"
+      ],
+      "correctIndex": 2,
+      "explanation": "A drop in best bid implies all resting liquidity q_{t-1}^b at the previous top bid was executed or canceled, contributing -q_{t-1}^b to net order flow."
+    }
+  ]
+}

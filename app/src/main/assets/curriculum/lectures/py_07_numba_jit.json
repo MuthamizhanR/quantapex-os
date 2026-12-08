@@ -1,0 +1,51 @@
+{
+  "id": "py_07_numba_jit",
+  "coreNotesMarkdown": "## Core Architecture / Derivation: Numba `@njit` & Native LLVM Compilation\n\nVectorized NumPy fails when an algorithm is **sequentially path-dependent**:\n$$x_t = f(x_{t-1}, u_t)$$\nExamples include order-book queue simulation, trailing stop-loss state machines, recursive EWMA variance updates, and dynamic drawdown deleveraging. Writing these in pure Python hits the CPython `ceval.c` wall; Numba `@njit` bridges the gap by compiling Python AST/bytecode to native x86_64/ARM64 machine instructions via **LLVM**.\n\n### 1. Type Inference & Unboxing (`nopython=True`)\nWhen a `@njit` function is called with `(float64[:], float64)`:\n1. Numba inspects the input types at the Python boundary and runs static **Hindley-Milner-like type inference** over the function IR.\n2. If every variable resolves to concrete unboxed types (`int64`, `float64`, contiguous `Array(float64, 1, 'C')`), Numba generates **LLVM IR** with zero `PyObject` boxing inside the loop.\n3. LLVM optimizes the IR (loop unrolling, FMA contraction, SIMD vectorization, dead-code elimination) and emits native machine code via MCJIT.\n\n### 2. Zero-Allocation Discipline Inside `@njit`\n- **No `object` mode fallback**: Always use `@njit` (which enforces `nopython=True`) rather than `@jit`, because silent fallback to `object` mode keeps the GIL and `PyObject` overhead.\n- **Avoid heap allocations inside hot loops**: Do not construct Python lists/dicts or call `np.zeros(...)` inside a per-tick loop; pass pre-allocated output arrays in from the caller.\n- **Release the GIL**: `@njit(nogil=True, cache=True)` lets Python threads execute independent backtest paths concurrently on multi-core CPUs.\n\n### 3. Memory-Safe Fastmath Warning\n`@njit(fastmath=True)` permits IEEE-754 reassociation and skips `NaN`/`Inf` checks (`-ffast-math`). **Never** enable `fastmath=True` on pricing or risk code that relies on `math.isnan` / `np.isfinite` safety guards.",
+  "syllabusPoints": [
+    "Identify path-dependent quantitative kernels (trailing stops, recursive EWMA, backtest state machines) where NumPy vectorization cannot eliminate sequential dependencies.",
+    "Explain Numba's nopython type inference, `PyObject` unboxing at the call boundary, and LLVM IR native code generation.",
+    "Enforce zero-allocation loop hygiene (`out=` buffers, `nogil=True`, `cache=True`) and strict `nopython=True` compilation.",
+    "Evaluate floating-point safety hazards of `fastmath=True` when `NaN`/`Inf` risk checks are present."
+  ],
+  "starterLabTitle": "Path-Dependent Trailing Stop & Drawdown Kernel (JIT-Ready Architecture)",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script (no external network required)\nimport math\nimport time\nimport numpy as np\n\ntry:\n    from numba import njit\n    HAS_NUMBA = True\nexcept ImportError:\n    HAS_NUMBA = False\n    def njit(*args, **kwargs):\n        if args and callable(args[0]) and not kwargs:\n            return args[0]\n        def wrapper(fn):\n            return fn\n        return wrapper\n\n\n@njit(cache=True)\ndef simulate_trailing_stop_equity(\n    returns: np.ndarray,\n    stop_dd: float,\n    cooldown_bars: int,\n    out_equity: np.ndarray,\n    out_active: np.ndarray,\n) -> float:\n    \"\"\"Stateful path-dependent backtest loop written in strict nopython-compatible subset.\"\"\"\n    n = returns.shape[0]\n    equity = 1.0\n    peak = 1.0\n    cooldown = 0\n\n    for i in range(n):\n        if cooldown > 0:\n            cooldown -= 1\n            out_active[i] = 0\n            out_equity[i] = equity\n            continue\n\n        out_active[i] = 1\n        equity *= (1.0 + returns[i])\n        if equity > peak:\n            peak = equity\n\n        dd = (peak - equity) / peak\n        if dd >= stop_dd:\n            cooldown = cooldown_bars\n            peak = equity  # reset high-water mark after stop-out\n\n        out_equity[i] = equity\n\n    return equity\n\n\nif __name__ == \"__main__\":\n    rng = np.random.default_rng(7)\n    rets = rng.normal(0.0002, 0.012, size=50_000).astype(np.float64)\n    out_eq = np.empty_like(rets)\n    out_act = np.empty(rets.shape[0], dtype=np.int8)\n\n    # Warm-up call triggers JIT compilation when Numba is installed\n    t0 = time.perf_counter()\n    final_eq = simulate_trailing_stop_equity(rets, 0.08, 10, out_eq, out_act)\n    t1 = time.perf_counter()\n\n    # Second call measures steady-state execution\n    final_eq_2 = simulate_trailing_stop_equity(rets, 0.08, 10, out_eq, out_act)\n    t2 = time.perf_counter()\n\n    assert math.isclose(final_eq, final_eq_2, rel_tol=1e-12)\n    assert np.all(np.isfinite(out_eq))\n    print(f\"Numba available: {HAS_NUMBA}\")\n    print(f\"Final equity: {final_eq:.6f}, Active fraction: {out_act.mean():.3f}\")\n    print(f\"Call 1: {(t1 - t0) * 1e3:.3f} ms | Call 2: {(t2 - t1) * 1e3:.3f} ms\")\n",
+  "antigravityBuildPrompt": "Build a production-grade Stateful Execution & Drawdown Simulator in Python 3.12 + NumPy (+ `@njit(nogil=True, cache=True)` with clean pure-Python fallback) with strict invariants: pre-allocated output arrays, zero allocations inside the time loop, deterministic cooldown/stop-out transitions, and equivalence verification against a reference state machine.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "Why can't a trailing drawdown stop-loss backtest with cooldown bars be trivially replaced by `np.cumprod(1 + returns)`?",
+      "options": [
+        "`np.cumprod` only supports `int64` arrays.",
+        "Whether bar `t` participates in the market depends sequentially on the realized peak equity and cooldown counter computed at bar `t - 1`.",
+        "NumPy arrays cannot store negative returns.",
+        "`np.cumprod` executes in `object` mode under the GIL."
+      ],
+      "correctIndex": 1,
+      "explanation": "A trailing stop-out modifies the future exposure state (`active[t]`) based on path history (`peak`, `equity[t-1]`, `cooldown`). That data dependency prevents pure elementwise vectorization."
+    },
+    {
+      "id": "q2",
+      "stem": "What is the critical difference between `@njit` (i.e., `nopython=True`) and `@jit` (legacy default) when compiling a kernel containing an unsupported Python construct?",
+      "options": [
+        "`@njit` fails loudly with a `TypingError`, whereas legacy `@jit` can silently fall back to slow `object` mode running CPython `PyObject` operations.",
+        "`@njit` runs exclusively on CUDA GPUs.",
+        "`@jit` automatically vectorizes Python dictionaries across SIMD lanes.",
+        "`@njit` disables all array bounds checking."
+      ],
+      "correctIndex": 0,
+      "explanation": "Silent fallback to `object` mode leaves boxed `PyObject` manipulation and GIL contention intact, destroying speedup. `@njit` guarantees pure native LLVM code or an immediate compile error."
+    },
+    {
+      "id": "q3",
+      "stem": "Why is `fastmath=True` hazardous in a `@njit` risk engine that guards against corrupt feeds with `if math.isnan(px):`?",
+      "options": [
+        "`fastmath=True` forces 32-bit `float32` truncation.",
+        "`fastmath=True` enables LLVM `-ffast-math` flags (`nnan`, `ninf`, `reassoc`), allowing the compiler to assume NaNs never occur and optimize away `isnan` checks.",
+        "`fastmath=True` raises an exception whenever a float equals `0.0`.",
+        "`fastmath=True` disables `nogil=True`."
+      ],
+      "correctIndex": 1,
+      "explanation": "LLVM's `nnan` assumption under `fastmath=True` permits constant-folding `math.isnan(x)` to `False`, silently stripping critical data-sanity guards."
+    }
+  ]
+}

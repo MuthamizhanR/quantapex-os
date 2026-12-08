@@ -1,0 +1,51 @@
+{
+  "id": "py_05_cpython_opcodes",
+  "coreNotesMarkdown": "## Core Architecture / Derivation: Virtual Machine Stack & Bytecode Opcodes\n\nCPython is a **stack-based virtual machine** (unlike x86_64/ARM64 register architectures). Disassembling hot functions with `dis.dis` reveals hidden allocation, attribute lookup, and opcode dispatch costs that dominate tight numerical loops.\n\n### 1. Stack Machine Execution Trace\nConsider `y = a * x + b` with local variables (`co_varnames = ('a', 'x', 'b', 'y')`):\n```text\nLOAD_FAST   0 (a)       # stack: [a]\nLOAD_FAST   1 (x)       # stack: [a, x]\nBINARY_OP   5 (*)       # pops 2, pushes a*x; stack: [a*x]\nLOAD_FAST   2 (b)       # stack: [a*x, b]\nBINARY_OP   0 (+)       # pops 2, pushes a*x+b; stack: [a*x+b]\nSTORE_FAST  3 (y)       # pops top -> locals[3]\n```\nEvery instruction requires:\n1. Fetching the 2-byte instruction word (opcode + oparg) and skipping inline `CACHE` words (Python 3.11+ adaptive specialization).\n2. Popping/pushing `PyObject *` pointers on the frame stack.\n3. Reference-count maintenance (`Py_DECREF` on popped temporaries) and dispatching the next handler.\n\n### 2. `LOAD_FAST` vs `LOAD_GLOBAL` vs `LOAD_ATTR`\n- `LOAD_FAST i`: Single array index `locals[i]` ($O(1)$, ~2 ns).\n- `LOAD_GLOBAL`: Two dictionary lookups (`f_globals`, then `f_builtins`) unless specialized via PEP 659 (`LOAD_GLOBAL_MODULE` / `LOAD_GLOBAL_BUILTIN` inline cache).\n- `LOAD_ATTR` (e.g., `math.sqrt` inside a loop): Performs descriptor/dict lookup on every iteration unless hoisted to a local (`sqrt = math.sqrt`) or specialized.\n\n### 3. Eliminating Dispatch Overhead via Hoisting & Specialization\nIn Python 3.11+, the **Specializing Adaptive Interpreter (PEP 659)** rewrites hot generic opcodes into type-specialized forms (`BINARY_OP_MULTIPLY_FLOAT`, `BINARY_OP_ADD_FLOAT`, `LOAD_FAST_LOAD_FAST`) after warm-up. Still, dynamic dispatch + `PyFloatObject` allocation cannot beat vectorizing the loop out of CPython altogether.",
+  "syllabusPoints": [
+    "Trace operand stack transitions for Python expressions across `LOAD_FAST`, `LOAD_GLOBAL`, `LOAD_ATTR`, `BINARY_OP`, and `STORE_FAST`.",
+    "Measure opcode counts and instruction-level overhead using `dis.get_instructions` and `dis.Bytecode`.",
+    "Explain PEP 659 adaptive bytecode specialization (`adaptive=True`) and inline `CACHE` entries in modern CPython.",
+    "Eliminate hot-loop `LOAD_GLOBAL` and `LOAD_ATTR` penalties via local binding hoisting and loop-invariant motion."
+  ],
+  "starterLabTitle": "Bytecode Disassembly & Local-Hoisting Latency Benchmark",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script (no external network required)\nimport dis\nimport math\nimport time\nimport numpy as np\n\n\ndef unoptimized_kernel(xs: list[float]) -> float:\n    total = 0.0\n    for x in xs:\n        total += math.sqrt(x * x + 1.0)\n    return total\n\n\ndef hoisted_kernel(xs: list[float]) -> float:\n    total = 0.0\n    sqrt = math.sqrt  # Bind module attribute to fast local slot (LOAD_FAST)\n    for x in xs:\n        total += sqrt(x * x + 1.0)\n    return total\n\n\ndef analyze_bytecode_and_speed() -> None:\n    for fn in (unoptimized_kernel, hoisted_kernel):\n        insns = list(dis.get_instructions(fn))\n        loads = {\n            op: sum(1 for i in insns if i.opname == op)\n            for op in (\"LOAD_FAST\", \"LOAD_GLOBAL\", \"LOAD_ATTR\")\n        }\n        print(f\"{fn.__name__}: total_insns={len(insns)}, loads={loads}\")\n\n    xs = [float(i) * 0.01 for i in range(1, 100_001)]\n\n    t0 = time.perf_counter()\n    r1 = unoptimized_kernel(xs)\n    t1 = time.perf_counter()\n\n    r2 = hoisted_kernel(xs)\n    t2 = time.perf_counter()\n\n    arr = np.asarray(xs, dtype=np.float64)\n    t3 = time.perf_counter()\n    r3 = float(np.sqrt(arr * arr + 1.0).sum())\n    t4 = time.perf_counter()\n\n    assert math.isclose(r1, r2, rel_tol=1e-12)\n    assert math.isclose(r1, r3, rel_tol=1e-11)\n    print(f\"Unoptimized loop: {(t1 - t0) * 1e3:.2f} ms\")\n    print(f\"Hoisted loop:     {(t2 - t1) * 1e3:.2f} ms\")\n    print(f\"NumPy vectorized: {(t4 - t3) * 1e3:.2f} ms\")\n\n\nif __name__ == \"__main__\":\n    analyze_bytecode_and_speed()\n",
+  "antigravityBuildPrompt": "Build a production-grade Bytecode Hotspot Auditor in Python 3.12 + NumPy with strict invariants: disassemble user functions with `dis.Bytecode(..., adaptive=True)`, count `LOAD_GLOBAL`/`LOAD_ATTR` instructions inside loop spans (`JUMP_BACKWARD` targets), verify exact numerical equivalence between scalar loops and NumPy kernels, and output speedup metrics.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "Why is `LOAD_FAST` orders of magnitude faster than `LOAD_GLOBAL` inside a Python loop?",
+      "options": [
+        "`LOAD_FAST` executes directly on the GPU.",
+        "`LOAD_FAST` indexes a fixed C array of local variable pointers on `_PyInterpreterFrame`, whereas `LOAD_GLOBAL` performs hash-table lookups (unless cached via PEP 659).",
+        "`LOAD_FAST` skips reference counting completely.",
+        "`LOAD_GLOBAL` re-parses the source file on every iteration."
+      ],
+      "correctIndex": 1,
+      "explanation": "Local variables are mapped at compile time to integer indices in the frame's `localsplus` array. `LOAD_FAST` is a single pointer array read, avoiding dictionary hash computation and probing."
+    },
+    {
+      "id": "q2",
+      "stem": "When hoisting `sqrt = math.sqrt` outside a `for` loop, which expensive bytecode instruction is eliminated from the loop body?",
+      "options": [
+        "`STORE_FAST`",
+        "`LOAD_ATTR` (and repeated `LOAD_GLOBAL` on `math`)",
+        "`FOR_ITER`",
+        "`RETURN_VALUE`"
+      ],
+      "correctIndex": 1,
+      "explanation": "Calling `math.sqrt(x)` inside a loop emits `LOAD_GLOBAL math` followed by `LOAD_ATTR sqrt` every iteration. Binding `sqrt = math.sqrt` once lets the loop body use `LOAD_FAST sqrt`."
+    },
+    {
+      "id": "q3",
+      "stem": "What does PEP 659 (CPython 3.11+ Specializing Adaptive Interpreter) store in the `CACHE` entries immediately following an opcode?",
+      "options": [
+        "Compressed copies of the Python source code.",
+        "Inline execution counters, type-version tags, and cached offsets used by specialized opcodes such as `BINARY_OP_ADD_FLOAT`.",
+        "Historical return values for automatic memoization.",
+        "Thread lock mutexes for the GIL."
+      ],
+      "correctIndex": 1,
+      "explanation": "PEP 659 reserves inline `CACHE` instruction slots after hot bytecodes to store adaptive warmup counters, type/key version guards, and cached attribute/global pointers."
+    }
+  ]
+}

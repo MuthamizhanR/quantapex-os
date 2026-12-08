@@ -1,0 +1,51 @@
+{
+  "id": "py_04_cpython_arch",
+  "coreNotesMarkdown": "## Core Architecture / Derivation: CPython Source Tree, Compiler & `ceval.c` Loop\n\nUnderstanding CPython's C implementation explains why pure-Python inner loops run 50x–200x slower than compiled C/NumPy and where the GIL and frame evaluation overhead actually live.\n\n### 1. Compilation Pipeline (`Parser/` -> `Python/compile.c` -> `Objects/codeobject.c`)\nWhen Python loads or `exec`s a module, CPython transforms source text through four deterministic stages:\n1. **Tokenizer & PEG Parser (`Parser/pegen.c`)**: Builds a Concrete/Abstract Syntax Tree (`mod_ty`, `stmt_ty`, `expr_ty` in `Include/internal/pycore_ast.h`).\n2. **Symtable Pass (`Python/symtable.c`)**: Classifies every variable name into `LOCAL` (`co_varnames`), `GLOBAL`, `FREE`, or `CELL` closure scopes *at compile time*—which is why `LOAD_FAST` uses an integer array index instead of a dictionary lookup!\n3. **CFG & Bytecode Compiler (`Python/compile.c`, `Python/flowgraph.c`)**: Emits flat bytecode instructions (`co_code`) plus constants (`co_consts`), line/column tables (`co_linetable`), and exception table (`co_exceptiontable`).\n4. **Code Object (`PyCodeObject`)**: Immutable blueprint shared across all calls to that function.\n\n### 2. The Evaluation Loop (`Python/ceval.c`)\n`_PyEval_EvalFrameDefault(PyThreadState *tstate, _PyInterpreterFrame *frame, int throwflag)` executes bytecode using:\n- **Operand Stack + Fast Locals**: Stored contiguously on `_PyInterpreterFrame` (eliminating heap `PyFrameObject` allocation on every function call in Python 3.11+).\n- **Computed Gotos (`USE_COMPUTED_GOTOS`)**: Each opcode jumps directly to the next opcode's C label via `DISPATCH()` (`goto *opcode_targets[next_opcode]`) rather than a single giant `switch`, improving CPU branch-predictor hit rates.\n- **Periodic Eval Breaker (`eval_breaker`)**: Every backward jump (`JUMP_BACKWARD`) and call checks `eval_breaker` to handle signals, pending calls, and **GIL handoff** between OS threads.\n\n### 3. Why the GIL Exists (and C Extensions Release It)\nBecause `PyObject->ob_refcnt` updates (`Py_INCREF`/`Py_DECREF`) are non-atomic in standard CPython builds, the **Global Interpreter Lock (GIL)** serializes bytecode execution per interpreter. Compute-heavy C extensions (NumPy BLAS calls, I/O) wrap pure C loops in `Py_BEGIN_ALLOW_THREADS` / `Py_END_ALLOW_THREADS` to drop the GIL while operating on raw `double *` buffers.",
+  "syllabusPoints": [
+    "Trace Python source through PEG parsing, symtable scope classification, CFG lowering, and PyCodeObject bytecode emission.",
+    "Inspect `PyCodeObject` metadata (`co_code`, `co_consts`, `co_varnames`, `co_stacksize`, `co_freevars`) programmatically.",
+    "Explain how `_PyInterpreterFrame` and computed-goto `DISPATCH()` execute inside `Python/ceval.c`.",
+    "Identify where `eval_breaker` checks and GIL release macros (`Py_BEGIN_ALLOW_THREADS`) govern multithreaded throughput."
+  ],
+  "starterLabTitle": "PyCodeObject & AST-to-Bytecode Anatomy Inspector",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script (no external network required)\nimport ast\nimport dis\nimport types\nimport numpy as np\n\n\ndef vw_midprice(bid: float, ask: float, bid_qty: float, ask_qty: float) -> float:\n    \"\"\"Volume-weighted microprice formula.\"\"\"\n    denom = bid_qty + ask_qty\n    if denom <= 0.0:\n        return 0.5 * (bid + ask)\n    return (bid * ask_qty + ask * bid_qty) / denom\n\n\ndef inspect_code_object(fn: types.FunctionType) -> dict[str, object]:\n    code = fn.__code__\n    ast_tree = ast.parse(\n        \"denom = bid_qty + ask_qty\\n\"\n        \"micro = (bid * ask_qty + ask * bid_qty) / denom\"\n    )\n    ast_nodes = [type(node).__name__ for node in ast.walk(ast_tree)]\n    opcodes = [ins.opname for ins in dis.get_instructions(fn)]\n\n    return {\n        \"co_name\": code.co_name,\n        \"co_argcount\": code.co_argcount,\n        \"co_nlocals\": code.co_nlocals,\n        \"co_stacksize\": code.co_stacksize,\n        \"co_varnames\": code.co_varnames,\n        \"co_consts\": code.co_consts,\n        \"co_code_len_bytes\": len(code.co_code),\n        \"ast_node_count\": len(ast_nodes),\n        \"instruction_count\": len(opcodes),\n        \"unique_opcodes\": sorted(set(opcodes)),\n    }\n\n\nif __name__ == \"__main__\":\n    summary = inspect_code_object(vw_midprice)\n    for k, v in summary.items():\n        print(f\"{k}: {v}\")\n\n    bids = np.array([100.00, 100.02], dtype=np.float64)\n    asks = np.array([100.04, 100.06], dtype=np.float64)\n    bq = np.array([300.0, 100.0], dtype=np.float64)\n    aq = np.array([100.0, 300.0], dtype=np.float64)\n    out = [vw_midprice(float(b), float(a), float(qb), float(qa)) for b, a, qb, qa in zip(bids, asks, bq, aq)]\n    assert abs(out[0] - 100.03) < 1e-12\n    assert abs(out[1] - 100.03) < 1e-12\n    print(\"Microprice outputs verified:\", out)\n",
+  "antigravityBuildPrompt": "Build a production-grade CPython Bytecode & AST Static Complexity Analyzer in Python 3.12 + NumPy with strict invariants: parse target pricing kernels into `ast` + `PyCodeObject`, extract `co_stacksize`, `co_varnames`, global-vs-local load ratios, and nested loop depth, and flag hot-path global lookups for optimization.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "During CPython compilation, which pass determines whether a variable becomes a fast local (`LOAD_FAST`) versus a module global (`LOAD_GLOBAL`)?",
+      "options": [
+        "The runtime `ceval.c` interpreter loop on first execution.",
+        "The compile-time symbol table pass (`Python/symtable.c`), before bytecode emission.",
+        "The garbage collector (`gcmodule.c`) during reference cycle detection.",
+        "The NumPy ufunc dispatcher."
+      ],
+      "correctIndex": 1,
+      "explanation": "`Python/symtable.c` walks the AST prior to code generation and classifies every identifier as local, global, free, or cell. Bytecode emission then encodes local variables as integer offsets into `co_varnames`."
+    },
+    {
+      "id": "q2",
+      "stem": "Why do NumPy BLAS matrix multiplications scale across multiple CPU cores despite Python's Global Interpreter Lock (GIL)?",
+      "options": [
+        "NumPy converts Python bytecode into JVM bytecode.",
+        "NumPy C extensions release the GIL (`Py_BEGIN_ALLOW_THREADS`) before executing pure C/BLAS loops on raw contiguous `double *` buffers and reacquire it afterward.",
+        "NumPy disables reference counting globally across the interpreter.",
+        "The GIL only applies to integer arithmetic, not floating-point arithmetic."
+      ],
+      "correctIndex": 1,
+      "explanation": "As long as C code does not touch Python `PyObject` pointers or refcounts, it can safely release the GIL with `Py_BEGIN_ALLOW_THREADS`, allowing multi-threaded BLAS/OpenMP kernels to run in parallel."
+    },
+    {
+      "id": "q3",
+      "stem": "What is stored inside a function's `PyCodeObject` (`fn.__code__`) versus its runtime `_PyInterpreterFrame`?",
+      "options": [
+        "`PyCodeObject` holds immutable bytecode (`co_code`), constants, and variable names; `_PyInterpreterFrame` holds the mutable operand stack, instruction pointer, and local slot values for one call.",
+        "`PyCodeObject` stores local variable runtime values; `_PyInterpreterFrame` stores the source AST.",
+        "Both objects are identical aliases allocated on every function call.",
+        "`_PyInterpreterFrame` stores only module-level globals."
+      ],
+      "correctIndex": 0,
+      "explanation": "`PyCodeObject` is created once at compile time and shared across every invocation. Each active call gets a `_PyInterpreterFrame` containing the runtime locals array and evaluation stack."
+    }
+  ]
+}

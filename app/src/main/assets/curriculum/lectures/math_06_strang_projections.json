@@ -1,0 +1,51 @@
+{
+  "id": "math_06_strang_projections",
+  "coreNotesMarkdown": "## Core Architecture / Derivation: Orthogonal Projections & OLS Alpha Residuals\n\nWhen $A\\mathbf{x} = \\mathbf{b}$ has more observations than factors ($T > K$) and noise prevents an exact fit ($\\mathbf{b} \\notin C(A)$), we seek the closest vector $\\mathbf{p} = A\\hat{\\mathbf{x}} \\in C(A)$ minimizing $\\|\\mathbf{b} - A\\mathbf{x}\\|_2^2$.\n\n### 1. Normal Equations from Orthogonality\nThe error vector $\\mathbf{e} = \\mathbf{b} - A\\hat{\\mathbf{x}}$ minimizes Euclidean distance iff it is **orthogonal to the entire column space** $C(A)$ (i.e., $\\mathbf{e} \\in N(A^\\top)$):\n$$A^\\top (\\mathbf{b} - A\\hat{\\mathbf{x}}) = \\mathbf{0} \\implies \\underbrace{A^\\top A\\,\\hat{\\mathbf{x}} = A^\\top \\mathbf{b}}_{\\text{Normal Equations}}.$$\nWhen $A$ has full column rank, $A^\\top A$ is symmetric positive definite and invertible:\n$$\\hat{\\mathbf{x}} = (A^\\top A)^{-1} A^\\top \\mathbf{b}, \\qquad \\mathbf{p} = P\\mathbf{b}, \\qquad P = A(A^\\top A)^{-1}A^\\top.$$\n\n### 2. Algebraic Properties of the Projection Matrix $P$\n- **Symmetric**: $P^\\top = P$.\n- **Idempotent**: $P^2 = P$ (projecting an already-projected vector changes nothing).\n- **Residual Annihilator**: $M = I - P$ projects onto $N(A^\\top)$, giving pure orthogonal residual $\\mathbf{e} = (I - P)\\mathbf{b}$.\n\n### 3. Financial Beta-Stripping & Numerical Stability\nIn factor alpha research, regressing asset returns $\\mathbf{r}$ on factor returns $F$ yields factor loadings $\\hat{\\boldsymbol{\\beta}} = (F^\\top F)^{-1} F^\\top \\mathbf{r}$ and **pure orthogonal alpha residuals** $\\mathbf{e} = (I - P_F)\\mathbf{r}$ satisfying $F^\\top \\mathbf{e} = \\mathbf{0}$.\n- **Numerical Warning**: Forming $A^\\top A$ squares the condition number: $\\kappa(A^\\top A) = \\kappa(A)^2$! In production solvers, never invert $A^\\top A$ explicitly—use **QR factorization** ($A = QR \\implies R\\hat{\\mathbf{x}} = Q^\\top \\mathbf{b}$, $P = QQ^\\top$) or **SVD** (`np.linalg.lstsq`).",
+  "syllabusPoints": [
+    "Derive the OLS Normal Equations A^T A x_hat = A^T b from the geometric orthogonality condition e = b - A x_hat in N(A^T).",
+    "Prove symmetry (P^T = P) and idempotence (P^2 = P) of the orthogonal projection matrix P and annihilator I - P.",
+    "Apply Frisch-Waugh-Lovell residualization to strip market/sector beta and isolate pure orthogonal alpha.",
+    "Avoid condition-number squaring kappa(A^T A) = kappa(A)^2 by solving least squares via Householder QR or SVD."
+  ],
+  "starterLabTitle": "QR-Stabilized OLS Projection & Frisch-Waugh-Lovell Alpha Stripper",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script (no external network required)\nimport numpy as np\n\n\ndef projection_and_residual_qr(A: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:\n    \"\"\"Compute OLS weights, projection P b, and residual (I - P) b via reduced QR.\"\"\"\n    Q, R = np.linalg.qr(A, mode=\"reduced\")\n    x_hat = np.linalg.solve(R, Q.T @ b)\n    proj = Q @ (Q.T @ b)\n    resid = b - proj\n    return x_hat, proj, resid\n\n\ndef demonstrate_conditioning() -> None:\n    # Ill-conditioned design matrix with epsilon = 1e-7 where normal equations break in float64\n    eps = 1e-7\n    A_ill = np.array([\n        [1.0, 1.0],\n        [eps, 0.0],\n        [0.0, eps],\n    ], dtype=np.float64)\n    # Exact A^T A loses eps^2 = 1e-14 digits relative to 1.0!\n    cond_A = np.linalg.cond(A_ill)\n    cond_ATA = np.linalg.cond(A_ill.T @ A_ill)\n    print(f\"cond(A) = {cond_A:.2e} vs cond(A^T A) = {cond_ATA:.2e}\")\n    assert cond_ATA > cond_A ** 1.8\n\n    # Quantitative alpha beta-stripping example\n    rng = np.random.default_rng(15)\n    T = 500\n    f_mkt = rng.normal(0.0, 0.01, size=T)\n    f_val = rng.normal(0.0, 0.008, size=T)\n    X = np.column_stack([np.ones(T), f_mkt, f_val])\n    true_alpha_daily = 0.0005\n    r_asset = true_alpha_daily + 1.2 * f_mkt - 0.6 * f_val + rng.normal(0.0, 0.004, size=T)\n\n    beta_hat, proj, resid = projection_and_residual_qr(X, r_asset)\n    # Check P^2 == P on Q Q^T\n    Q, _ = np.linalg.qr(X, mode=\"reduced\")\n    P = Q @ Q.T\n    assert np.allclose(P @ P, P, atol=1e-12)\n    assert np.allclose(P.T, P, atol=1e-12)\n    assert np.allclose(X.T @ resid, 0.0, atol=1e-12)\n\n    print(\"Estimated [alpha, beta_mkt, beta_val]:\", np.round(beta_hat, 5))\n    print(\"Max residual correlation with factors:\", f\"{np.max(np.abs(X.T @ resid)):.2e}\")\n\n\nif __name__ == \"__main__\":\n    demonstrate_conditioning()\n",
+  "antigravityBuildPrompt": "Build a production-grade QR/SVD Orthogonal Factor Residualizer in Python 3.12 + NumPy with strict invariants: strip cross-sectional and time-series factor exposures via reduced QR (`P = Q Q^T`), verify `P^2 == P` and `F^T e == 0` to 1e-12, and implement a Frisch-Waugh-Lovell partial-regression validator.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "Which algebraic identities hold for every orthogonal projection matrix $P = A(A^\\top A)^{-1}A^\\top$?",
+      "options": [
+        "$P^\\top = -P$ and $P^2 = I$",
+        "$P^\\top = P$ (symmetric) and $P^2 = P$ (idempotent)",
+        "$\\det(P) = 1$ always",
+        "$P$ is always invertible"
+      ],
+      "correctIndex": 1,
+      "explanation": "Projecting onto $C(A)$ is symmetric ($P^\\top = P$) and applying it twice leaves a vector already in $C(A)$ unchanged ($P^2 = P$). Unless $C(A) = \\mathbb{R}^M$, $P$ is singular ($\\det(P) = 0$)."
+    },
+    {
+      "id": "q2",
+      "stem": "Why do production quantitative regression libraries solve OLS using QR factorization ($A = QR$) or SVD rather than explicitly forming and inverting $(A^\\top A)$?",
+      "options": [
+        "QR factorization runs in $O(1)$ time.",
+        "Forming $A^\\top A$ squares the condition number ($\\kappa(A^\\top A) = \\kappa(A)^2$), destroying up to half the IEEE-754 float64 precision digits on correlated features.",
+        "$(A^\\top A)$ is never symmetric.",
+        "QR avoids computing dot products."
+      ],
+      "correctIndex": 1,
+      "explanation": "With $\\kappa(A) = 10^8$, $\\kappa(A^\\top A) = 10^{16}$, exceeding float64 precision ($10^{-16}$). QR works directly on $A$ without squaring $\\kappa$."
+    },
+    {
+      "id": "q3",
+      "stem": "After projecting asset returns $\\mathbf{r}$ onto factor matrix $F$ to obtain OLS residual $\\mathbf{e} = (I - P_F)\\mathbf{r}$, what is the inner product $F^\\top \\mathbf{e}$?",
+      "options": [
+        "$R^2$",
+        "Identically $\\mathbf{0}$ (the residual has zero sample covariance with every included factor column)",
+        "$\\|\\mathbf{r}\\|_2^2$",
+        "$\\hat{\\boldsymbol{\\beta}}$"
+      ],
+      "correctIndex": 1,
+      "explanation": "The normal equations enforce $F^\\top (\\mathbf{r} - F\\hat{\\boldsymbol{\\beta}}) = F^\\top \\mathbf{e} = \\mathbf{0}$, meaning the residual is strictly orthogonal to every factor."
+    }
+  ]
+}

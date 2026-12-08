@@ -1,0 +1,51 @@
+{
+  "id": "py_02_cs50p_oop_slots",
+  "coreNotesMarkdown": "## Core Architecture / Derivation: `__dict__` vs `__slots__` Object Footprint\n\nWhen ingesting $10^7$ historical ITCH/L3 market messages in Python, standard classes blow up RSS memory and trigger CPU L2/L3 cache thrashing because every instance carries a dynamic hash table (`__dict__`).\n\n### 1. Standard Class Instance Layout (`__dict__`)\nA normal Python object allocates:\n1. **Instance object (`PyObject`)**: 16-byte `PyObject_HEAD` + 8-byte `__dict__` pointer + 8-byte `__weakref__` pointer (+ GC header `PyGC_Head` = 16 bytes in CPython) $\\approx 48\\text{--}56$ bytes.\n2. **Per-instance `PyDictObject`**: Even with PEP 412 key-sharing dictionaries (`PyDictKeysObject` shared across instances of the same class), each instance still owns a `PyDictValues` / `PyDictObject` allocation ($\\ge 64\\text{--}104$ bytes depending on field count), plus hash-probe overhead on every `self.price` attribute lookup (`LOAD_ATTR`).\n\n### 2. `__slots__` Fixed-Offset Descriptor Layout\nDeclaring `__slots__ = (\"ts_ns\", \"price_ticks\", \"qty\", \"side\")` instructs the `type` metaclass to:\n- **Omit** the per-instance `__dict__` and `__weakref__` pointers entirely.\n- Allocate fixed pointer slots directly inside the instance `tp_basicsize` memory block:\n$$\\text{Size}(\\text{SlottedInstance}) = \\text{PyGC\\_Head} + \\text{PyObject\\_HEAD} + 8 \\times N_{\\text{slots}}$$\n- Replace dictionary hashing on `obj.price_ticks` with a `PyMemberDef` C-struct offset descriptor: `*(PyObject **)((char *)obj + offset)` — a single pointer addition (`O(1)` deterministic, no hash table).\n\n### 3. Immutability, `@dataclass(slots=True, frozen=True)` & `array`/`ctypes`\nFor millions of homogeneous records:\n- `@dataclass(slots=True, frozen=True)` gives value semantics, `__slots__` compactness, and hashability (`__hash__`), though each field still points to a boxed `PyObject` (e.g., 24B `PyFloatObject` or 28B `PyLongObject`).\n- When zero boxing is required, pack records into a NumPy structured array (`np.dtype([('ts_ns', 'i8'), ('price_ticks', 'i8'), ('qty', 'i4'), ('side', 'i1')], align=True)`) which stores raw unboxed bytes contiguously (~24 bytes total per tick vs ~250+ bytes for a standard Python object graph!).",
+  "syllabusPoints": [
+    "Calculate the byte-level heap footprint of standard `__dict__` objects versus `__slots__` fixed-offset CPython instances.",
+    "Explain how `PyMemberDef` descriptors convert attribute access from hash probing into constant C struct offset arithmetic.",
+    "Benchmark `@dataclass(slots=True, frozen=True)` against NumPy structured arrays for million-tick memory density.",
+    "Handle inheritance pitfalls when mixing slotted base classes with unslotted subclasses."
+  ],
+  "starterLabTitle": "Tick Object Memory Footprint Profiler (__dict__ vs __slots__ vs Structured Array)",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script (no external network required)\nimport sys\nimport tracemalloc\nfrom dataclasses import dataclass\nimport numpy as np\n\n\nclass DictTick:\n    def __init__(self, ts_ns: int, price_ticks: int, qty: int, side: int) -> None:\n        self.ts_ns = ts_ns\n        self.price_ticks = price_ticks\n        self.qty = qty\n        self.side = side\n\n\n@dataclass(slots=True, frozen=True)\nclass SlottedTick:\n    ts_ns: int\n    price_ticks: int\n    qty: int\n    side: int\n\n\nTICK_DTYPE = np.dtype(\n    [(\"ts_ns\", np.int64), (\"price_ticks\", np.int64), (\"qty\", np.int32), (\"side\", np.int8)],\n    align=True,\n)\n\n\ndef measure_allocation(n: int = 50_000) -> None:\n    d0 = DictTick(1_000_000, 20_000, 100, 1)\n    s0 = SlottedTick(1_000_000, 20_000, 100, 1)\n    print(f\"Single DictTick object + __dict__: {sys.getsizeof(d0)} + {sys.getsizeof(d0.__dict__)} bytes\")\n    print(f\"Single SlottedTick object (no __dict__): {sys.getsizeof(s0)} bytes\")\n    print(f\"Single NumPy structured record itemsize: {TICK_DTYPE.itemsize} bytes\")\n\n    tracemalloc.start()\n    dict_list = [DictTick(1_000_000 + i, 20_000 + (i & 7), 100, 1) for i in range(n)]\n    _, dict_peak = tracemalloc.get_traced_memory()\n    tracemalloc.stop()\n    del dict_list\n\n    tracemalloc.start()\n    slot_list = [SlottedTick(1_000_000 + i, 20_000 + (i & 7), 100, 1) for i in range(n)]\n    _, slot_peak = tracemalloc.get_traced_memory()\n    tracemalloc.stop()\n    del slot_list\n\n    arr = np.empty(n, dtype=TICK_DTYPE)\n    arr[\"ts_ns\"] = 1_000_000 + np.arange(n, dtype=np.int64)\n    arr[\"price_ticks\"] = 20_000 + (np.arange(n, dtype=np.int64) & 7)\n    arr[\"qty\"] = 100\n    arr[\"side\"] = 1\n\n    print(f\"{n:,} DictTick peak heap: {dict_peak / 1024:.1f} KiB\")\n    print(f\"{n:,} SlottedTick peak heap: {slot_peak / 1024:.1f} KiB\")\n    print(f\"{n:,} NumPy structured buffer: {arr.nbytes / 1024:.1f} KiB\")\n    assert slot_peak < dict_peak\n    assert arr.nbytes < slot_peak\n\n\nif __name__ == \"__main__\":\n    measure_allocation()\n",
+  "antigravityBuildPrompt": "Build a production-grade Market Event Storage Engine in Python 3.12 + NumPy with strict invariants: compare `__dict__` domain models, `@dataclass(slots=True, frozen=True)` event objects, and aligned NumPy structured arrays; enforce read-only immutability on parsed ticks; and verify >=3x heap reduction via `tracemalloc`.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "How does declaring `__slots__` on a Python class reduce per-instance memory and speed up attribute access?",
+      "options": [
+        "It stores fields as unboxed C primitives inside CPU registers.",
+        "It removes the per-instance `__dict__` hash table and stores field `PyObject*` pointers at fixed byte offsets inside the object struct via `PyMemberDef` descriptors.",
+        "It disables CPython reference counting on all attributes of the class.",
+        "It compresses attribute strings using zlib inside the class type object."
+      ],
+      "correctIndex": 1,
+      "explanation": "`__slots__` omits `__dict__` and `__weakref__` from the instance layout and allocates a fixed array of `PyObject*` slots within `tp_basicsize`. Attribute lookup becomes a direct pointer offset read instead of a dict hash lookup."
+    },
+    {
+      "id": "q2",
+      "stem": "If class `Order(slots=True)` defines `__slots__ = ('id', 'qty')` and subclass `LimitOrder(Order)` omits `__slots__`, what happens to `LimitOrder` instances?",
+      "options": [
+        "Python raises a `TypeError` at class definition time.",
+        "`LimitOrder` inherits the slot descriptors for `id` and `qty` AND re-introduces a `__dict__` for any subclass attributes, losing the no-dict guarantee.",
+        "`LimitOrder` automatically freezes all attributes.",
+        "`LimitOrder` shares a global singleton `__dict__` across all instances."
+      ],
+      "correctIndex": 1,
+      "explanation": "Subclasses of a slotted class still receive `__dict__` unless the subclass explicitly declares `__slots__ = ()` (or its own tuple of new slot names)."
+    },
+    {
+      "id": "q3",
+      "stem": "Why does a NumPy structured `ndarray` (`dtype=[('ts', 'i8'), ('px', 'i8'), ('qty', 'i4')]`) still use vastly less memory than `@dataclass(slots=True)` for 10 million ticks?",
+      "options": [
+        "NumPy stores only deltas between consecutive timestamps.",
+        "`@dataclass(slots=True)` still stores 8-byte pointers to separate heap-allocated `PyLongObject`s (28+ bytes each), whereas NumPy packs raw unboxed integers contiguously in one buffer.",
+        "NumPy disables alignment padding by default for all dtypes.",
+        "Python dataclasses duplicate class methods inside every instance."
+      ],
+      "correctIndex": 1,
+      "explanation": "A slotted Python object avoids `__dict__`, but each slot still holds a pointer to a boxed `PyObject` (e.g., 28 bytes per integer). A NumPy structured array stores raw unboxed bytes contiguously with zero per-element headers."
+    }
+  ]
+}

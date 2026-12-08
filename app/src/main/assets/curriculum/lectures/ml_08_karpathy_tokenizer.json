@@ -1,0 +1,51 @@
+{
+  "id": "ml_08_karpathy_tokenizer",
+  "coreNotesMarkdown": "## Core Mathematical & Microstructure Notes\n\n### 1. Why Tokenization Dictates Sequence Model Performance\nDiscrete sequence models (GPT, WaveNet) operate over integer token IDs $\\{0, \\dots, V-1\\}$. In financial microstructure (e.g., NASDAQ ITCH Level-3 feeds), raw event streams contain:\n- Event type: `ADD_BID`, `ADD_ASK`, `CANCEL_BID`, `CANCEL_ASK`, `EXEC_BUY`, `EXEC_SELL`\n- Signed tick offset from current midprice: $\\Delta p \\in \\{-10, \\dots, +10\\}$\n- Log-quantized lot size bucket: $b = \\lfloor \\log_2(\\text{qty}) \\rfloor$\n\nFeeding raw ASCII text or unquantized floats bloats sequence length and fragments attention capacity.\n\n### 2. Byte-Pair Encoding (BPE) Compression Algorithm\nBPE iteratively learns a deterministic subword/motif vocabulary of target size $V_{\\text{target}}$ starting from base alphabet $V_0$:\n1. Count all adjacent token pairs $(a, b)$ across the training corpus.\n2. Select the most frequent pair $(a^*, b^*)$.\n3. Mint a new token ID $m$ and replace every non-overlapping occurrence of $(a^*, b^*)$ with $m$.\n4. Repeat until $|V| = V_{\\text{target}}$.\n\n### 3. Microstructure Motif Discovery via BPE\nOn Level-3 LOB streams, BPE automatically compresses recurring atomic market microstructure patterns—such as `[CANCEL_BID_0, ADD_ASK_0]` (quote fade) or repeated aggressive sweeps `[EXEC_BUY_0, EXEC_BUY_0, EXEC_BUY_0]`—into single dense tokens, lengthening the effective time horizon inside a fixed Transformer context window $T$.\n\n### 4. Determinism & Zero-Leakage Vocabulary Construction\nJust like feature scalers, BPE merge rules `merges[(a, b)] -> new_id` **must** be learned strictly on the chronological training partition. Encoding must apply merges in exact creation priority order (`min(pair_rank)`) for lossless round-trip `decode(encode(seq)) == seq`.",
+  "syllabusPoints": [
+    "Quantize continuous Level-3 LOB events (type, tick offset, log2 size) into discrete symbols",
+    "Implement greedy Byte-Pair Encoding (BPE) pair-counting and merge table construction",
+    "Encode unseen event streams by lowest-rank merge priority with lossless round-trip decoding",
+    "Enforce training-split-only vocabulary learning to prevent motif leakage"
+  ],
+  "starterLabTitle": "Level-3 Order-Book Event Tokenizer & BPE Motif Compressor",
+  "starterLabPythonCode": "# Runnable Python 3.12 script (stdlib only)\nfrom collections import Counter\n\n\ndef quantize_lob_event(ev_type: str, tick_offset: int, qty: int) -> int:\n    # Deterministic bijective mapping into base alphabet [0..239]\n    ev_map = {\"ADD_B\": 0, \"ADD_A\": 1, \"CXL_B\": 2, \"CXL_A\": 3, \"EXE_B\": 4, \"EXE_A\": 5}\n    off_clamped = max(-4, min(4, tick_offset)) + 4  # 0..8 (9 levels)\n    size_bucket = min(3, max(0, qty.bit_length() - 1))  # log2 bucket 0..3\n    return (ev_map[ev_type] * 36) + (off_clamped * 4) + size_bucket\n\n\ndef train_bpe(ids: list[int], num_merges: int, base_vocab: int = 256):\n    tokens = list(ids)\n    merges: dict[tuple[int, int], int] = {}\n    vocab: dict[int, tuple[int, ...]] = {i: (i,) for i in range(base_vocab)}\n    for i in range(num_merges):\n        counts = Counter(zip(tokens, tokens[1:]))\n        if not counts:\n            break\n        pair, freq = counts.most_common(1)[0]\n        if freq < 2:\n            break\n        new_id = base_vocab + i\n        merges[pair] = new_id\n        vocab[new_id] = vocab[pair[0]] + vocab[pair[1]]\n        # Replace non-overlapping occurrences\n        merged = []\n        idx = 0\n        while idx < len(tokens):\n            if idx < len(tokens) - 1 and tokens[idx] == pair[0] and tokens[idx + 1] == pair[1]:\n                merged.append(new_id)\n                idx += 2\n            else:\n                merged.append(tokens[idx])\n                idx += 1\n        tokens = merged\n    return merges, vocab, tokens\n\n\ndef encode(ids: list[int], merges: dict[tuple[int, int], int]) -> list[int]:\n    tokens = list(ids)\n    while len(tokens) >= 2:\n        pairs = list(zip(tokens, tokens[1:]))\n        best_pair = min(pairs, key=lambda p: merges.get(p, float(\"inf\")))\n        if best_pair not in merges:\n            break\n        new_id = merges[best_pair]\n        merged = []\n        i = 0\n        while i < len(tokens):\n            if i < len(tokens) - 1 and tokens[i] == best_pair[0] and tokens[i + 1] == best_pair[1]:\n                merged.append(new_id)\n                i += 2\n            else:\n                merged.append(tokens[i])\n                i += 1\n        tokens = merged\n    return tokens\n\n\ndef decode(tokens: list[int], vocab: dict[int, tuple[int, ...]]) -> list[int]:\n    out = []\n    for t in tokens:\n        out.extend(vocab[t])\n    return out\n\n\nif __name__ == \"__main__\":\n    # Simulate bursty LOB sweep + fade motifs\n    motif_sweep = [quantize_lob_event(\"EXE_B\", 0, 10), quantize_lob_event(\"CXL_A\", 0, 8)]\n    motif_quote = [quantize_lob_event(\"ADD_B\", -1, 4), quantize_lob_event(\"ADD_A\", 1, 4)]\n    stream = (motif_sweep * 12 + motif_quote * 10 + motif_sweep * 8) * 3\n    merges, vocab, _ = train_bpe(stream, num_merges=12)\n    encoded = encode(stream, merges)\n    decoded = decode(encoded, vocab)\n    ratio = len(stream) / len(encoded)\n    print(f\"Raw events={len(stream)}, BPE tokens={len(encoded)}, compression={ratio:.2f}x\")\n    assert decoded == stream, \"Lossless round-trip failed!\"\n    assert ratio > 2.0\n",
+  "antigravityBuildPrompt": "Build a deterministic Python 3.12 BPE event-stream tokenizer for Level-3 limit order book feeds (Add/Cancel/Execute, tick offset, log2 size bucket). Learn merge tables strictly on training slices, support lossless encode/decode, handle unseen OOS pairs cleanly, and add pytest checks verifying lossless round-trip recovery and >2x compression on synthetic sweep/quote-fade motifs.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "During BPE encoding of an unseen sequence, in what order must candidate adjacent pairs be merged?",
+      "options": [
+        "Left-to-right greedy order regardless of merge table",
+        "By lowest merge-rank ID (the exact chronological order in which pairs were learned during training)",
+        "Alphabetical order of token tuples",
+        "Highest token ID first"
+      ],
+      "correctIndex": 1,
+      "explanation": "Merging in order of lowest merge rank ensures compositional sub-tokens are formed in the exact hierarchy learned during BPE training."
+    },
+    {
+      "id": "q2",
+      "stem": "Why quantize order sizes into log2 buckets before discrete tokenization?",
+      "options": [
+        "Raw integer quantities (1..1,000,000) create severe vocabulary sparsity while log2 buckets preserve order-of-magnitude liquidity regimes",
+        "Because Python ints cannot be dictionary keys",
+        "Log2 quantization removes all adverse selection",
+        "It guarantees uniform transition probabilities"
+      ],
+      "correctIndex": 0,
+      "explanation": "Unbounded raw sizes produce millions of rare tokens; log2 bucketing bounds vocabulary size while separating retail odd-lots from institutional blocks."
+    },
+    {
+      "id": "q3",
+      "stem": "What breaks if BPE merges are trained on the combined train + test event stream?",
+      "options": [
+        "decode(encode(x)) becomes lossy",
+        "Future regime-specific microstructure motifs leak into the tokenizer vocabulary and compression lengths",
+        "The base vocabulary doubles",
+        "Python raises a KeyError during inference"
+      ],
+      "correctIndex": 1,
+      "explanation": "Learning vocabulary merges on test data leaks out-of-sample event frequency distributions into model inputs."
+    }
+  ]
+}

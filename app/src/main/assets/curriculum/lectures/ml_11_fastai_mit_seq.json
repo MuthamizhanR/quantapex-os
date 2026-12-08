@@ -1,0 +1,51 @@
+{
+  "id": "ml_11_fastai_mit_seq",
+  "coreNotesMarkdown": "## Core Mathematical & Microstructure Notes\n\n### 1. Decoupled Weight Decay (AdamW) vs L2-Coupled Adam\nIn adaptive optimizers like Adam, adding $\\lambda w_t$ directly into the loss gradient $g_t$ divides the penalty by $\\sqrt{\\hat{v}_t} + \\epsilon$, shrinking high-gradient weights **less** than low-gradient weights! **AdamW** decouples weight decay from adaptive moment scaling:\n$$m_t = \\beta_1 m_{t-1} + (1-\\beta_1) g_t, \\qquad v_t = \\beta_2 v_{t-1} + (1-\\beta_2) g_t^2$$\n$$\\hat{m}_t = \\frac{m_t}{1-\\beta_1^t}, \\qquad \\hat{v}_t = \\frac{v_t}{1-\\beta_2^t}$$\n$$w_{t+1} = (1 - \\eta_t \\lambda) w_t - \\eta_t \\frac{\\hat{m}_t}{\\sqrt{\\hat{v}_t} + \\epsilon}$$\n\n### 2. OneCycle Learning Rate Schedule & Gradient Clipping\n**OneCycleLR** warms $\\eta_t$ linearly from $\\eta_{\\max}/25 \\to \\eta_{\\max}$ over the first $20\\%\\text{--}30\\%$ of steps (preventing early variance divergence in Adam's uncalibrated $v_t$), then cosine-anneals down to $\\eta_{\\max}/10^4$ to settle into wide, flat minima that generalize better across regime shifts. Global gradient norm clipping ($g \\leftarrow g \\cdot \\min(1, \\tau / \\|g\\|_2)$) prevents fat-tailed return spikes from exploding weights.\n\n### 3. Baseline-First Engineering Discipline\nIn quant ML, **never** deploy a deep sequence network without first benchmarking:\n1. Zero/persistence baseline,\n2. Causal Ridge / ElasticNet on stationary microstructure features,\n3. Out-of-sample Information Ratio net of simulated turnover bps.\nDeep temporal models are justified only if they beat the regularized linear baseline out-of-sample after transaction costs.",
+  "syllabusPoints": [
+    "Contrast coupled L2 Adam against decoupled AdamW weight decay updates",
+    "Implement OneCycle linear-warmup + cosine-annealing LR schedule and global grad clipping",
+    "Code a complete NumPy AdamW optimizer with bias-corrected first/second moments",
+    "Enforce baseline-first Ridge gating before promoting non-linear temporal neural nets"
+  ],
+  "starterLabTitle": "Bare-Metal AdamW + OneCycleLR + Gradient Clipping vs Ridge Baseline",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script\nimport math\nimport numpy as np\n\n\ndef onecycle_lr(step: int, total_steps: int, max_lr: float, warmup_frac: float = 0.25) -> float:\n    w_steps = max(1, int(total_steps * warmup_frac))\n    min_lr = max_lr / 25.0\n    final_lr = max_lr / 1e4\n    if step < w_steps:\n        return min_lr + (max_lr - min_lr) * (step / w_steps)\n    prog = (step - w_steps) / max(1, total_steps - w_steps)\n    return final_lr + 0.5 * (max_lr - final_lr) * (1.0 + math.cos(math.pi * prog))\n\n\nclass AdamW:\n    def __init__(self, shapes: list[tuple[int, ...]], beta1=0.9, beta2=0.999, eps=1e-8, wd=1e-2):\n        self.beta1, self.beta2, self.eps, self.wd = beta1, beta2, eps, wd\n        self.m = [np.zeros(s) for s in shapes]\n        self.v = [np.zeros(s) for s in shapes]\n        self.t = 0\n\n    def step(self, params: list[np.ndarray], grads: list[np.ndarray], lr: float, clip_norm: float = 1.0):\n        self.t += 1\n        total_norm = math.sqrt(sum(float(np.sum(g * g)) for g in grads))\n        scale = min(1.0, clip_norm / (total_norm + 1e-12))\n        b1_corr = 1.0 - self.beta1 ** self.t\n        b2_corr = 1.0 - self.beta2 ** self.t\n        for i, (p, g) in enumerate(zip(params, grads)):\n            gc = g * scale\n            self.m[i] = self.beta1 * self.m[i] + (1.0 - self.beta1) * gc\n            self.v[i] = self.beta2 * self.v[i] + (1.0 - self.beta2) * (gc * gc)\n            m_hat = self.m[i] / b1_corr\n            v_hat = self.v[i] / b2_corr\n            p *= (1.0 - lr * self.wd)\n            p -= lr * m_hat / (np.sqrt(v_hat) + self.eps)\n\n\ndef main() -> None:\n    rng = np.random.default_rng(314)\n    n, d = 1500, 8\n    X = rng.normal(0.0, 1.0, size=(n, d))\n    # Non-linear interaction signal: x0*x1 + 0.3*tanh(x2) + noise\n    y = 0.5 * X[:, 0] * X[:, 1] + 0.3 * np.tanh(X[:, 2]) + rng.normal(0.0, 0.2, size=n)\n    split = 1000\n    X_tr, y_tr = X[:split], y[:split]\n    X_va, y_va = X[split:], y[split:]\n\n    # 1. Baseline Ridge\n    w_ridge = np.linalg.solve(X_tr.T @ X_tr + 10.0 * np.eye(d), X_tr.T @ y_tr)\n    ridge_mse = float(np.mean((X_va @ w_ridge - y_va) ** 2))\n\n    # 2. 2-layer MLP trained with AdamW + OneCycleLR\n    W1 = rng.normal(0, math.sqrt(2.0 / d), size=(d, 32))\n    b1 = np.zeros(32)\n    W2 = rng.normal(0, 0.05, size=(32, 1))\n    b2 = np.zeros(1)\n    params = [W1, b1, W2, b2]\n    opt = AdamW([p.shape for p in params], wd=1e-2)\n\n    steps = 600\n    for s in range(steps):\n        idx = rng.integers(0, split, size=64)\n        xb, yb = X_tr[idx], y_tr[idx, None]\n        z1 = xb @ W1 + b1\n        h = np.maximum(0.0, z1)\n        pred = h @ W2 + b2\n        err = (pred - yb) / len(xb)\n        dW2 = h.T @ err\n        db2 = err.sum(axis=0)\n        dh = err @ W2.T\n        dz1 = dh * (z1 > 0)\n        dW1 = xb.T @ dz1\n        db1 = dz1.sum(axis=0)\n        lr = onecycle_lr(s, steps, max_lr=0.03)\n        opt.step(params, [dW1, db1, dW2, db2], lr=lr)\n\n    va_pred = (np.maximum(0.0, X_va @ W1 + b1) @ W2 + b2).ravel()\n    mlp_mse = float(np.mean((va_pred - y_va) ** 2))\n    print(f\"Ridge Baseline OOS MSE={ridge_mse:.4f} | AdamW+OneCycle MLP OOS MSE={mlp_mse:.4f}\")\n    assert mlp_mse < ridge_mse * 0.5\n\n\nif __name__ == \"__main__\":\n    main()\n",
+  "antigravityBuildPrompt": "Implement a standalone NumPy training pipeline with AdamW (bias-corrected moments + decoupled decay), OneCycleLR warmup/cosine schedule, global gradient norm clipping, and walk-forward OOS gating against a Ridge baseline. Include pytest assertions verifying decoupled weight decay preserves exact exponential parameter shrinkage under zero gradient and outperforms the linear baseline only when genuine non-linear interaction exists.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "Why does AdamW decouple weight decay from the gradient before dividing by sqrt(v_hat)?",
+      "options": [
+        "Coupled L2 decay in Adam gets divided by sqrt(v_hat), making regularization inconsistent and weaker on weights with large historical gradients",
+        "Decoupled weight decay eliminates the need for momentum",
+        "AdamW removes bias correction from m_t",
+        "Coupled L2 decay cannot be used with ReLU"
+      ],
+      "correctIndex": 0,
+      "explanation": "In standard Adam + L2, lambda*w enters g_t and is scaled by 1/sqrt(v_hat), weakening regularization on weights with large gradients. AdamW decays weights directly by (1 - lr*lambda)*w."
+    },
+    {
+      "id": "q2",
+      "stem": "What is the primary purpose of linear learning-rate warmup in OneCycleLR during the first steps of AdamW training?",
+      "options": [
+        "To eliminate the bias-correction denominator 1 - beta_2^t",
+        "To prevent large initial steps while Adam's second-moment estimate v_t is noisy and uncalibrated across mini-batches",
+        "To enforce L1 sparsity early in training",
+        "To double the batch size automatically"
+      ],
+      "correctIndex": 1,
+      "explanation": "Early in training, adaptive variance estimates are noisy across mini-batches; warming up lr smoothly avoids destabilizing early updates."
+    },
+    {
+      "id": "q3",
+      "stem": "In quantitative alpha research, when should a deep sequence model replace a causal Ridge baseline?",
+      "options": [
+        "Whenever training loss is lower than Ridge",
+        "Always, because neural networks are universal approximators",
+        "Only when it improves purged/walk-forward out-of-sample risk-adjusted returns net of turnover costs",
+        "Whenever parameter count exceeds sample count"
+      ],
+      "correctIndex": 2,
+      "explanation": "Low-SNR financial data heavily punishes excess capacity; complex sequence models must beat simple regularized linear baselines strictly out-of-sample after friction."
+    }
+  ]
+}

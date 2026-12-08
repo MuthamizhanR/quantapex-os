@@ -1,0 +1,51 @@
+{
+  "id": "quant_04_mit18s096_portfolio",
+  "coreNotesMarkdown": "## Core Mathematical & Microstructure Notes\n\n### 1. Markowitz Mean-Variance Convex Optimization\nGiven expected excess return vector $\\mu \\in \\mathbb{R}^N$ and positive-definite covariance matrix $\\Sigma \\in \\mathbb{R}^{N \\times N}$, the unconstrained risk-adjusted quadratic utility problem is:\n$$\\max_{w \\in \\mathbb{R}^N} \\left\\{ w^T \\mu - \\frac{\\gamma}{2} w^T \\Sigma w \\right\\} \\implies w^* = \\frac{1}{\\gamma} \\Sigma^{-1} \\mu$$\nThe maximum achievable Sharpe Ratio on the capital allocation line is $\\text{SR}_{\\max} = \\sqrt{\\mu^T \\Sigma^{-1} \\mu}$.\n\n### 2. Covariance Estimation Instability & Ledoit-Wolf Shrinkage\nUnconstrained $\\Sigma^{-1} \\mu$ acts as an **error maximizer**: noisy small eigenvalues of the sample covariance $\\hat{\\Sigma}$ blow up when inverted! Regularizing toward a structured target $F$ (e.g., scaled identity $\\frac{\\text{tr}(\\hat{\\Sigma})}{N} I$) stabilizes portfolio weights:\n$$\\Sigma_{\\text{shrunk}} = (1 - \\delta)\\hat{\\Sigma} + \\delta F, \\qquad \\delta \\in [0, 1]$$\n\n### 3. Multi-Asset Kelly Criterion & Fractional Kelly\nMaximizing long-term geometric compound growth rate $g(w) = \\mathbb{E}[\\ln(1 + r_p)] \\approx r_f + w^T(\\mu) - \\frac{1}{2}w^T \\Sigma w$ yields the **Full Kelly** vector:\n$$w_{\\text{Kelly}} = \\Sigma^{-1} \\mu$$\nNotice Full Kelly equals Markowitz with $\\gamma = 1$, which tolerates extreme drawdowns (probability of halving bankroll before doubling is $\\sim 33\\%$) and degrades catastrophically if $\\mu$ is overestimated. Production quant desks trade **Fractional Kelly** $c \\cdot w_{\\text{Kelly}}$ ($c \\in [0.25, 0.50]$), preserving $75\\%$ of optimal log-growth at half Kelly while cutting return variance by $75\\%$. ",
+  "syllabusPoints": [
+    "Solve analytical Markowitz tangency and risk-aversion-scaled portfolios w* = (1/gamma) Sigma^-1 mu",
+    "Diagnose sample covariance inversion blowup and apply Ledoit-Wolf-style shrinkage regularization",
+    "Derive multi-asset Kelly growth g(w) = mu^T w - 0.5 w^T Sigma w and fractional Kelly tradeoffs",
+    "Verify out-of-sample Sharpe and drawdown stability via Monte Carlo geometric wealth simulation"
+  ],
+  "starterLabTitle": "Shrunk Markowitz Tangency Portfolio & Fractional Kelly Wealth Simulator",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script\nimport numpy as np\n\n\ndef shrink_cov(sample_cov: np.ndarray, delta: float) -> np.ndarray:\n    n = sample_cov.shape[0]\n    target = (np.trace(sample_cov) / n) * np.eye(n)\n    return (1.0 - delta) * sample_cov + delta * target\n\n\ndef kelly_weights(mu: np.ndarray, cov: np.ndarray, frac: float = 0.5, max_gross: float = 2.5) -> np.ndarray:\n    w = frac * np.linalg.solve(cov, mu)\n    gross = float(np.sum(np.abs(w)))\n    if gross > max_gross:\n        w *= max_gross / gross\n    return w\n\n\nif __name__ == \"__main__\":\n    rng = np.random.default_rng(14)\n    n_assets, t_tr, t_oos = 12, 120, 1000\n    # True factor covariance\n    B = rng.normal(0.0, 0.008, size=(n_assets, 2))\n    cov_true = B @ B.T + np.diag(np.full(n_assets, 0.00015))\n    mu_true = rng.normal(0.0004, 0.0003, size=n_assets)\n\n    R_tr = rng.multivariate_normal(mu_true, cov_true, size=t_tr)\n    R_oos = rng.multivariate_normal(mu_true, cov_true, size=t_oos)\n\n    mu_hat = np.mean(R_tr, axis=0)\n    cov_hat = np.cov(R_tr, rowvar=False)\n\n    w_unreg = kelly_weights(mu_hat, cov_hat + 1e-9 * np.eye(n_assets), frac=1.0, max_gross=5.0)\n    w_shrunk_half = kelly_weights(mu_hat, shrink_cov(cov_hat, delta=0.35), frac=0.5, max_gross=2.5)\n\n    for name, w in [(\"Full Kelly (Raw)\", w_unreg), (\"Half Kelly (Shrunk)\", w_shrunk_half)]:\n        ret = R_oos @ w\n        wealth = np.cumprod(1.0 + ret)\n        dd = np.min(wealth / np.maximum.accumulate(wealth) - 1.0)\n        sharpe = (np.mean(ret) / (np.std(ret) + 1e-12)) * np.sqrt(252)\n        print(f\"{name:22s} | OOS Terminal={wealth[-1]:.3f} | Sharpe={sharpe:.2f} | MaxDD={dd*100:.1f}%\")\n    assert np.std(R_oos @ w_shrunk_half) < np.std(R_oos @ w_unreg)\n",
+  "antigravityBuildPrompt": "Implement a constrained Markowitz & Multi-Asset Fractional Kelly portfolio optimizer in Python 3.12 + NumPy using analytical shrinkage covariance, gross/net leverage caps, and projected gradient descent for long-only / sector-neutral box constraints. Include a walk-forward Monte Carlo wealth simulator comparing Full Kelly vs Half Kelly on terminal log-wealth, Sharpe, and maximum drawdown.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "If Half-Kelly (0.5 * w_Kelly) is used in a quadratic log-growth model g(w) = w^T mu - 0.5 w^T Sigma w, what fraction of optimal growth rate and return variance does it achieve?",
+      "options": [
+        "50% of growth rate and 50% of variance",
+        "75% of optimal log-growth rate and only 25% of variance",
+        "25% of growth rate and 75% of variance",
+        "100% of growth rate with zero variance"
+      ],
+      "correctIndex": 1,
+      "explanation": "Because g(c*w*) = (2c - c^2) * g*, at c=0.5 we get 2(0.5) - 0.25 = 75% of peak growth while variance scales as c^2 = 25%."
+    },
+    {
+      "id": "q2",
+      "stem": "Why does unregularized sample covariance inversion Sigma_hat^-1 * mu_hat perform poorly out-of-sample when T is not much larger than N?",
+      "options": [
+        "Sample covariance is always singular for all T",
+        "Small estimation-noise eigenvalues of Sigma_hat get inverted into huge spurious weights (error maximization)",
+        "Markowitz optimization ignores correlation",
+        "Inverse covariance always sums to zero"
+      ],
+      "correctIndex": 1,
+      "explanation": "Smallest sample eigenvalues are biased downward by finite-sample noise (Marchenko-Pastur); inverting them amplifies noise into extreme levered bets."
+    },
+    {
+      "id": "q3",
+      "stem": "For an uncorrelated universe with mu_i and sigma_i^2, what is the maximum achievable squared Sharpe ratio SR^2?",
+      "options": [
+        "sum_i (mu_i / sigma_i)^2",
+        "max_i (mu_i / sigma_i)",
+        "mean_i (mu_i / sigma_i)^2",
+        "sum_i mu_i / sum_i sigma_i"
+      ],
+      "correctIndex": 0,
+      "explanation": "Since Sigma = diag(sigma_i^2), SR^2 = mu^T Sigma^-1 mu = sum_i (mu_i / sigma_i)^2."
+    }
+  ]
+}

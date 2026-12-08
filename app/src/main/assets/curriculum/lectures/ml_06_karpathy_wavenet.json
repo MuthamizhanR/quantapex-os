@@ -1,0 +1,51 @@
+{
+  "id": "ml_06_karpathy_wavenet",
+  "coreNotesMarkdown": "## Core Mathematical & Microstructure Notes\n\n### 1. Hierarchical Dilated Causal Convolutions\nFlat MLPs concatenate $K$ historical ticks at once, forcing parameter count $O(K \\cdot d)$ and losing translation equivariance across time. A **WaveNet** stacks 1D causal convolutions with exponentially increasing dilation factors $d_l = 2^l$:\n$$(x *_{d} w)[t] = \\sum_{m=0}^{k-1} w[m] \\cdot x[t - d \\cdot m]$$\nWith kernel size $k=2$ and $L$ layers, the receptive field grows exponentially:\n$$R = 1 + \\sum_{l=0}^{L-1} (k - 1)\\, d_l = 1 + (k - 1)(2^L - 1)$$\nJust 6 layers cover $64$ ticks, and 10 layers cover $1024$ ticks with $O(L)$ parameters.\n\n### 2. Zero-Lookahead Causal Padding Invariant\nStandard `same` padding splits $(k-1)d$ evenly between left and right, **leaking future ticks $x_{t+1}, \\dots$ into feature $y_t$**. Causal 1D convolution pads **exclusively on the left** by `pad_left = d * (k - 1)` and slices off zero elements on the right:\n$$x_{\\text{pad}} = [\\underbrace{0, \\dots, 0}_{d(k-1)},\\; x_0, x_1, \\dots, x_{T-1}]$$\nGuaranteeing $y_t$ is strictly $\\mathcal{F}_t$-measurable ($\\partial y_t / \\partial x_s \\equiv 0$ for all $s > t$).\n\n### 3. Gated Residual Microstructure Blocks\nWaveNet uses gated activations separating magnitude gating from directional state:\n$$z = \\tanh(W_f *_d x) \\odot \\sigma(W_g *_d x)$$\nCombined with residual skip connections, this captures both high-frequency bid-ask bounce ($d=1, 2$) and multi-second sweep regimes ($d=16, 32$) simultaneously.\n\n### 4. Causal Perturbation Unit Test\nBefore backtesting any temporal architecture, run a **future-perturbation invariance check**: replace $x_{t_0+1:T}$ with extreme adversarial values (`+1e6`) and assert `max(abs(y[:t_0+1] - y_perturbed[:t_0+1])) == 0.0`.",
+  "syllabusPoints": [
+    "Compute exponential receptive field R = 1 + sum((k-1)*d_l) for dilated causal stacks",
+    "Implement strictly left-padded 1D dilated convolution with zero future lookahead",
+    "Construct gated tanh-sigmoid residual WaveNet blocks for multi-horizon tick flows",
+    "Verify strict F_t causality using adversarial future-bar perturbation unit tests"
+  ],
+  "starterLabTitle": "Zero-Lookahead Causal Dilated 1D Conv (WaveNet) & Future-Leakage Test",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script\nimport numpy as np\n\n\ndef causal_dilated_conv1d(x: np.ndarray, weight: np.ndarray, bias: np.ndarray,\n                          dilation: int) -> np.ndarray:\n    \"\"\"\n    x: (T, C_in)\n    weight: (K, C_in, C_out)\n    bias: (C_out,)\n    Returns y: (T, C_out) strictly causal (depends only on <= t)\n    \"\"\"\n    T, C_in = x.shape\n    K, _, C_out = weight.shape\n    pad_left = dilation * (K - 1)\n    x_pad = np.pad(x, ((pad_left, 0), (0, 0)), mode=\"constant\", constant_values=0.0)\n    y = np.zeros((T, C_out), dtype=np.float64)\n    # Sum over kernel offsets m -> sample at t + pad_left - dilation * m\n    for m in range(K):\n        # Note: weight[K - 1 - m] aligns m=0 with earliest offset if preferred;\n        # here w[m] multiplies x[t - dilation * m]\n        start = pad_left - dilation * m\n        x_slice = x_pad[start:start + T]  # (T, C_in)\n        y += x_slice @ weight[m]\n    return y + bias\n\n\ndef wavenet_forward(x: np.ndarray, layers: list[tuple[np.ndarray, np.ndarray, int]]) -> np.ndarray:\n    h = x\n    for W, b, d in layers:\n        h = np.tanh(causal_dilated_conv1d(h, W, b, dilation=d))\n    return h\n\n\nif __name__ == \"__main__\":\n    rng = np.random.default_rng(42)\n    T, C = 128, 4\n    x = rng.normal(0.0, 1.0, size=(T, C))\n    layers = [\n        (rng.normal(0.0, 0.4, size=(2, C, C)), np.zeros(C), 1),\n        (rng.normal(0.0, 0.4, size=(2, C, C)), np.zeros(C), 2),\n        (rng.normal(0.0, 0.4, size=(2, C, C)), np.zeros(C), 4),\n        (rng.normal(0.0, 0.4, size=(2, C, C)), np.zeros(C), 8),\n    ]\n    receptive_field = 1 + sum((W.shape[0] - 1) * d for W, _, d in layers)\n    y_clean = wavenet_forward(x, layers)\n\n    # Adversarial future perturbation after t0 = 63\n    t0 = 63\n    x_corrupt = x.copy()\n    x_corrupt[t0 + 1:] = 1e6\n    y_corrupt = wavenet_forward(x_corrupt, layers)\n\n    leak_err = float(np.max(np.abs(y_clean[:t0 + 1] - y_corrupt[:t0 + 1])))\n    print(f\"Receptive field={receptive_field} ticks | Max future leakage<=t0: {leak_err:.1e}\")\n    assert leak_err == 0.0, \"Lookahead leakage detected!\"\n",
+  "antigravityBuildPrompt": "Implement a WaveNet causal dilated convolutional stack in Python 3.12 + NumPy with gated tanh*sigmoid residual blocks, exponential dilations d=1,2,4,8,16, and a linear prediction head for short-horizon signed order-flow imbalance. Include exact receptive field calculation and pytest checks asserting 0.0 difference at bar t when all bars t+1..T are overwritten with adversarial values.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "What padding scheme guarantees zero future lookahead in a 1D convolution of kernel size K and dilation D?",
+      "options": [
+        "Symmetric padding of (K-1)*D // 2 on both sides",
+        "Left-only padding of (K-1)*D zeros and 0 padding on the right",
+        "Right-only padding of (K-1)*D zeros",
+        "Circular wrap-around padding"
+      ],
+      "correctIndex": 1,
+      "explanation": "Left-only padding of (K-1)*D ensures the rightmost kernel tap at time t aligns with x[t], and earlier taps align strictly with x[t - m*D] <= t."
+    },
+    {
+      "id": "q2",
+      "stem": "For a 5-layer dilated conv stack with kernel size K=2 and dilations d = [1, 2, 4, 8, 16], what is the exact receptive field?",
+      "options": [
+        "10 ticks",
+        "16 ticks",
+        "32 ticks",
+        "64 ticks"
+      ],
+      "correctIndex": 2,
+      "explanation": "R = 1 + sum((2 - 1) * d_l) = 1 + (1 + 2 + 4 + 8 + 16) = 32 ticks."
+    },
+    {
+      "id": "q3",
+      "stem": "How do you definitively unit-test a sequence encoder for hidden lookahead leakage?",
+      "options": [
+        "Check that training loss decreases monotonically",
+        "Perturb inputs x[t0+1:] to extreme values and verify outputs y[:t0+1] change by exactly 0.0",
+        "Shuffle the batch dimension and compare norms",
+        "Verify the output shape equals the input shape"
+      ],
+      "correctIndex": 1,
+      "explanation": "By definition of causality, y_t is a deterministic function of x_{<=t}; modifying x_{>t} must leave y_{<=t} bit-for-bit identical."
+    }
+  ]
+}

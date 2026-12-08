@@ -1,0 +1,51 @@
+{
+  "id": "math_07_strang_posdef",
+  "coreNotesMarkdown": "## Core Architecture / Derivation: Positive Definite Matrices & Portfolio Variance Bowls\n\nIn Markowitz mean-variance optimization, we minimize portfolio variance $\\mathbf{w}^\\top \\Sigma \\mathbf{w}$. That quadratic objective has a **unique global minimum** (a strictly convex upward bowl) if and only if $\\Sigma$ is **Symmetric Positive Definite (SPD)**.\n\n### 1. Five Equivalent Tests for Symmetric Positive Definiteness ($S = S^\\top$)\nA real symmetric matrix $S \\in \\mathbb{R}^{N \\times N}$ is **positive definite** ($S \\succ 0$) iff:\n1. **Energy / Variance test**: $\\mathbf{w}^\\top S \\mathbf{w} > 0$ for every $\\mathbf{w} \\ne \\mathbf{0}$.\n2. **Eigenvalue test**: All eigenvalues $\\lambda_i > 0$.\n3. **Sylvester's Criterion**: All leading principal determinants $\\det(S_{1:k, 1:k}) > 0$ for $k = 1, \\dots, N$.\n4. **Pivot test**: All $N$ elimination pivots $d_k > 0$.\n5. **Cholesky Factorization**: $S = L L^\\top$ exists uniquely with strictly positive diagonal $L_{ii} > 0$ (and computes correlated Gaussian draws $\\mathbf{r} = L\\mathbf{z}$ in half the flops of `eigh`!).\n\n### 2. Why Unshrunk Sample Covariances Break ($T < N$ or Collinearity)\nWhen sample count $T \\le N$, the sample covariance $\\hat{\\Sigma}$ has rank at most $T - 1 < N$, producing **zero eigenvalues** (Positive *Semi*-Definite, $\\hat{\\Sigma} \\succeq 0$). Even when $T > N$, small noise eigenvalues $\\lambda_{\\min} \\approx 10^{-5}$ explode under $\\hat{\\Sigma}^{-1}$, causing Markowitz optimizers to take massive levered bets on estimation noise.\n\n### 3. Ledoit-Wolf Shrinkage Regularization\nPulling eigenvalues away from zero toward a structured target (e.g., scaled identity $\\mu I$):\n$$\\Sigma_{\\text{shrunk}} = (1 - \\delta) \\hat{\\Sigma} + \\delta \\left(\\frac{\\text{tr}(\\hat{\\Sigma})}{N}\\right) I_N, \\quad \\delta \\in (0, 1]$$\nguarantees $\\lambda_{\\min}(\\Sigma_{\\text{shrunk}}) \\ge \\delta \\bar{\\lambda} > 0$, restoring strict SPD convexity and Cholesky stability.",
+  "syllabusPoints": [
+    "Verify Symmetric Positive Definiteness using all five Strang criteria: quadratic form, eigenvalues, Sylvester minors, pivots, and Cholesky L L^T.",
+    "Use Cholesky decomposition Sigma = L L^T to generate correlated Monte Carlo asset paths efficiently.",
+    "Explain why sample covariance matrices become singular or ill-conditioned when N approaches or exceeds sample length T.",
+    "Apply Ledoit-Wolf linear shrinkage toward the scaled identity to restore strict SPD convexity and stabilize Markowitz weights."
+  ],
+  "starterLabTitle": "SPD Cholesky Simulator & Ledoit-Wolf Shrinkage Stabilizer",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script (no external network required)\nimport numpy as np\n\n\ndef is_spd_cholesky(M: np.ndarray) -> bool:\n    if not np.allclose(M, M.T, atol=1e-12):\n        return False\n    try:\n        np.linalg.cholesky(M)\n        return True\n    except np.linalg.LinAlgError:\n        return False\n\n\ndef shrink_covariance(sample_cov: np.ndarray, delta: float) -> np.ndarray:\n    n = sample_cov.shape[0]\n    mu_target = np.trace(sample_cov) / n\n    return (1.0 - delta) * sample_cov + delta * mu_target * np.eye(n)\n\n\ndef min_variance_weights(cov: np.ndarray) -> np.ndarray:\n    # Solve Sigma @ x = 1 via Cholesky, then normalize w = x / (1^T x)\n    L = np.linalg.cholesky(cov)\n    ones = np.ones(cov.shape[0], dtype=np.float64)\n    y = np.linalg.solve(L, ones)\n    x = np.linalg.solve(L.T, y)\n    return x / float(np.sum(x))\n\n\nif __name__ == \"__main__\":\n    rng = np.random.default_rng(99)\n    # High-dimensional regime: T = 15 observations for N = 20 assets -> rank-deficient!\n    T, N = 15, 20\n    R = rng.normal(0.0, 0.015, size=(T, N))\n    S_raw = np.cov(R, rowvar=False, ddof=1)\n    assert not is_spd_cholesky(S_raw), \"T < N sample cov must NOT be strictly SPD\"\n\n    S_reg = shrink_covariance(S_raw, delta=0.25)\n    assert is_spd_cholesky(S_reg), \"Shrunk covariance must be strictly SPD\"\n\n    w_mv = min_variance_weights(S_reg)\n    port_var = float(w_mv @ S_reg @ w_mv)\n    assert port_var > 0.0 and abs(float(w_mv.sum()) - 1.0) < 1e-12\n\n    # Correlated Monte Carlo generation via L @ z\n    L = np.linalg.cholesky(S_reg)\n    Z = rng.normal(0.0, 1.0, size=(5000, N))\n    sim_R = Z @ L.T\n    sim_cov = np.cov(sim_R, rowvar=False, ddof=1)\n    print(f\"Raw S rank={np.linalg.matrix_rank(S_raw)}/{N}, SPD={is_spd_cholesky(S_raw)}\")\n    print(f\"Shrunk S cond={np.linalg.cond(S_reg):.2f}, SPD={is_spd_cholesky(S_reg)}\")\n    print(f\"Min-var portfolio vol={np.sqrt(port_var):.5f}, L1 gross={np.linalg.norm(w_mv, 1):.3f}\")\n    print(f\"Monte Carlo cov max err vs target: {np.max(np.abs(sim_cov - S_reg)):.4e}\")\n",
+  "antigravityBuildPrompt": "Build a production-grade Markowitz Cholesky Solver & Ledoit-Wolf Shrinkage Estimator in Python 3.12 + NumPy with strict invariants: compute optimal analytical Ledoit-Wolf shrinkage intensity `delta*`, verify strict SPD via Cholesky factorization, solve minimum-variance and tangency portfolios without `np.linalg.inv`, and test out-of-sample variance stability under $T < N$.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "Why does `np.linalg.cholesky(Sigma)` raise `LinAlgError` on a sample covariance matrix computed from $T = 30$ days of returns across $N = 50$ stocks?",
+      "options": [
+        "Cholesky only works on odd matrix dimensions.",
+        "Because $\\text{rank}(\\hat{\\Sigma}) \\le T - 1 = 29 < 50$, at least 21 eigenvalues are zero, so $\\hat{\\Sigma}$ is only Positive Semi-Definite, not strictly Positive Definite.",
+        "Sample covariance matrices are skew-symmetric.",
+        "30 days of data produces negative diagonal variances."
+      ],
+      "correctIndex": 1,
+      "explanation": "Cholesky $L L^\\top$ with strictly positive pivots exists iff all eigenvalues are $> 0$. With $T < N$, zero eigenvalues cause division by zero / non-positive pivots."
+    },
+    {
+      "id": "q2",
+      "stem": "Geometrically, what does the condition $\\mathbf{w}^\\top \\Sigma \\mathbf{w} > 0$ for all $\\mathbf{w} \\ne \\mathbf{0}$ guarantee for Markowitz quadratic optimization?",
+      "options": [
+        "The variance surface is a strictly convex bowl with a unique global minimum.",
+        "Every asset has positive expected return.",
+        "Optimal weights are guaranteed to be non-negative.",
+        "The condition number of $\\Sigma$ equals $1$."
+      ],
+      "correctIndex": 0,
+      "explanation": "The Hessian of $\\frac{1}{2}\\mathbf{w}^\\top \\Sigma \\mathbf{w}$ is $\\Sigma$. $\\Sigma \\succ 0$ ensures strict convexity and a unique global optimum."
+    },
+    {
+      "id": "q3",
+      "stem": "How does Cholesky factorization $\\Sigma = L L^\\top$ generate correlated Gaussian returns $\\mathbf{r} \\sim \\mathcal{N}(\\mathbf{0}, \\Sigma)$ from independent standard normals $\\mathbf{z} \\sim \\mathcal{N}(\\mathbf{0}, I)$?",
+      "options": [
+        "$\\mathbf{r} = L^{-1}\\mathbf{z}$",
+        "$\\mathbf{r} = L\\mathbf{z}$, because $\\mathbb{E}[(L\\mathbf{z})(L\\mathbf{z})^\\top] = L I L^\\top = \\Sigma$",
+        "$\\mathbf{r} = L^\\top L\\mathbf{z}$",
+        "$\\mathbf{r} = \\text{diag}(L)\\mathbf{z}$"
+      ],
+      "correctIndex": 1,
+      "explanation": "By linearity of expectation, $\\text{Cov}(L\\mathbf{z}) = L \\text{Cov}(\\mathbf{z}) L^\\top = L I L^\\top = L L^\\top = \\Sigma$."
+    }
+  ]
+}

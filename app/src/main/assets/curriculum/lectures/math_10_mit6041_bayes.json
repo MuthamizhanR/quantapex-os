@@ -1,0 +1,51 @@
+{
+  "id": "math_10_mit6041_bayes",
+  "coreNotesMarkdown": "## Core Architecture / Derivation: Conditional Probability, Bayes' Rule & Toxic Flow Inference\n\nMarket makers earn the half-spread on uninformed (\"noise\") order flow and lose money when picked off by informed (\"toxic\") traders who know the fair value $V$ has jumped. **Sequential Bayesian updating** is how a market maker updates their fair-value belief in real time as trades hit the tape.\n\n### 1. Bayes' Theorem & Log-Odds Form (Glosten-Milgrom)\nSuppose the true latent asset value $V \\in \\{V_L, V_H\\}$ has prior probability $p_0 = \\mathbb{P}(V = V_H)$.\nWhen a trader arrives:\n- With probability $\\alpha$, the trader is **informed** (buys iff $V = V_H$, sells iff $V = V_L$).\n- With probability $1 - \\alpha$, the trader is **uninformed** (buys with prob $0.5$, sells with prob $0.5$).\n\nTherefore, the likelihood of observing a **Market Buy** ($B$) given state $V$:\n$$\\mathbb{P}(B \\mid V_H) = \\alpha + \\frac{1 - \\alpha}{2} = \\frac{1 + \\alpha}{2}, \\qquad \\mathbb{P}(B \\mid V_L) = \\frac{1 - \\alpha}{2}.$$\nBy Bayes' Rule, after observing a Buy, the posterior probability $p_1 = \\mathbb{P}(V = V_H \\mid B)$ is:\n$$p_1 = \\frac{\\mathbb{P}(B \\mid V_H)\\, p_0}{\\mathbb{P}(B \\mid V_H)\\, p_0 + \\mathbb{P}(B \\mid V_L)(1 - p_0)}.$$\nIn **log-odds** $\\ell_t = \\log\\frac{p_t}{1 - p_t}$, every Buy simply adds a constant log-likelihood ratio:\n$$\\ell_{t+1} = \\ell_t + \\log\\left(\\frac{1 + \\alpha}{1 - \\alpha}\\right), \\qquad \\ell_{t+1}^{\\text{sell}} = \\ell_t - \\log\\left(\\frac{1 + \\alpha}{1 - \\alpha}\\right).$$\n\n### 2. Zero-Profit Bid/Ask Quotes (Adverse Selection Spread)\nCompetitive risk-neutral market makers set Ask = $\\mathbb{E}[V \\mid B]$ and Bid = $\\mathbb{E}[V \\mid S]$:\n$$\\text{Ask}_t = V_L + (V_H - V_L)\\,\\mathbb{P}(V_H \\mid B_t), \\qquad \\text{Bid}_t = V_L + (V_H - V_L)\\,\\mathbb{P}(V_H \\mid S_t).$$\nEven with **zero** inventory or processing cost, adverse selection ($\\alpha > 0$) creates a strictly positive **bid-ask spread**!",
+  "syllabusPoints": [
+    "Formulate sequential Bayesian updating in log-odds form l_{t+1} = l_t + log(L_ratio) for streaming order-flow events.",
+    "Derive the Glosten-Milgrom adverse-selection bid-ask spread from conditional expectations E[V | Buy] and E[V | Sell].",
+    "Quantify how increasing informed-trader fraction alpha widens equilibrium quotes and accelerates price discovery.",
+    "Avoid underflow in long Bayesian update chains by computing in log-probability space."
+  ],
+  "starterLabTitle": "Glosten-Milgrom Sequential Bayesian Market Maker Simulator",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script (no external network required)\nimport math\nimport numpy as np\n\n\ndef glosten_milgrom_quotes(p_high: float, v_low: float, v_high: float, alpha: float) -> tuple[float, float, float]:\n    \"\"\"Return (bid, mid, ask) conditional on adverse selection fraction alpha.\"\"\"\n    p_buy_given_H = 0.5 * (1.0 + alpha)\n    p_buy_given_L = 0.5 * (1.0 - alpha)\n    p_sell_given_H = 0.5 * (1.0 - alpha)\n    p_sell_given_L = 0.5 * (1.0 + alpha)\n\n    post_H_buy = (p_buy_given_H * p_high) / (p_buy_given_H * p_high + p_buy_given_L * (1.0 - p_high))\n    post_H_sell = (p_sell_given_H * p_high) / (p_sell_given_H * p_high + p_sell_given_L * (1.0 - p_high))\n\n    ask = v_low + (v_high - v_low) * post_H_buy\n    bid = v_low + (v_high - v_low) * post_H_sell\n    mid = v_low + (v_high - v_low) * p_high\n    return bid, mid, ask\n\n\ndef simulate_tape_discovery(true_is_high: bool = True, alpha: float = 0.30, n_trades: int = 30) -> None:\n    rng = np.random.default_rng(55)\n    v_low, v_high = 99.0, 101.0\n    log_odds = 0.0  # prior p_0 = 0.5\n    llr_buy = math.log((1.0 + alpha) / (1.0 - alpha))\n\n    posteriors = np.empty(n_trades + 1, dtype=np.float64)\n    posteriors[0] = 0.5\n\n    for t in range(1, n_trades + 1):\n        informed = rng.random() < alpha\n        if informed:\n            is_buy = true_is_high\n        else:\n            is_buy = rng.random() < 0.5\n\n        log_odds += llr_buy if is_buy else -llr_buy\n        p_high = 1.0 / (1.0 + math.exp(-log_odds))\n        posteriors[t] = p_high\n\n    bid0, mid0, ask0 = glosten_milgrom_quotes(0.5, v_low, v_high, alpha)\n    assert abs((ask0 - bid0) - alpha * (v_high - v_low)) < 1e-12\n    print(f\"Initial quotes at p=0.5 (alpha={alpha}): Bid={bid0:.3f}, Mid={mid0:.3f}, Ask={ask0:.3f}, Spread={ask0 - bid0:.3f}\")\n    print(f\"Posterior P(V=V_H) after {n_trades} trades (true_high={true_is_high}): {posteriors[-1]:.5f}\")\n\n\nif __name__ == \"__main__\":\n    simulate_tape_discovery(true_is_high=True, alpha=0.30, n_trades=30)\n",
+  "antigravityBuildPrompt": "Build a production-grade Bayesian Toxic-Flow Inference & Market-Making Engine in Python 3.12 + NumPy with strict invariants: maintain numerical stability via log-odds updates, verify exact Glosten-Milgrom initial spread identity `Ask - Bid == alpha * (V_H - V_L)` at `p=0.5`, and simulate PnL against varying informed-trader arrival rates.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "In the Glosten-Milgrom model with $V \\in \\{V_L, V_H\\}$, prior $p_0 = 0.5$, and informed-trader probability $\\alpha$, what is the zero-profit bid-ask spread $\\text{Ask}_0 - \\text{Bid}_0$?",
+      "options": [
+        "$0$ (because market makers are risk-neutral)",
+        "$\\alpha (V_H - V_L)$",
+        "$(1 - \\alpha)(V_H - V_L)$",
+        "$\\frac{1}{2}(V_H - V_L)$ independent of $\\alpha$"
+      ],
+      "correctIndex": 1,
+      "explanation": "At $p_0 = 0.5$, $\\mathbb{P}(V_H \\mid B) = \\frac{1+\\alpha}{2}$ and $\\mathbb{P}(V_H \\mid S) = \\frac{1-\\alpha}{2}$. Subtracting gives $\\text{Ask}_0 - \\text{Bid}_0 = (\\frac{1+\\alpha}{2} - \\frac{1-\\alpha}{2})(V_H - V_L) = \\alpha(V_H - V_L)$."
+    },
+    {
+      "id": "q2",
+      "stem": "Why is sequential Bayesian updating typically implemented in log-odds $\\ell_t = \\log\\frac{p_t}{1 - p_t}$ rather than multiplying raw likelihoods?",
+      "options": [
+        "Log-odds turns repeated multiplications into simple addition of constant log-likelihood ratios, preventing floating-point underflow and ensuring associative order independence.",
+        "Log-odds works only when $\\alpha = 0$.",
+        "Bayes' rule fails for probabilities near $0.5$.",
+        "Log-odds avoids needing a prior probability."
+      ],
+      "correctIndex": 0,
+      "explanation": "Multiplying many probabilities $< 1$ rapidly underflows IEEE-754 floats; adding $\\pm \\log\\frac{1+\\alpha}{1-\\alpha}$ in log-odds space stays numerically bounded and exact."
+    },
+    {
+      "id": "q3",
+      "stem": "If a sequence of 5 aggressive Market Buys hits the ask in a row, how does a Bayesian market maker respond even if her inventory limit isn't full?",
+      "options": [
+        "She lowers both Bid and Ask to attract sellers.",
+        "She updates $\\mathbb{P}(V_H \\mid \\text{flow})$ upward and raises both Bid and Ask quotes to prevent getting adversely selected on stale quotes.",
+        "She keeps quotes unchanged because uninformed flow is 50/50.",
+        "She sets Bid > Ask."
+      ],
+      "correctIndex": 1,
+      "explanation": "Each Buy provides positive Bayesian evidence $\\log\\frac{1+\\alpha}{1-\\alpha} > 0$ that $V = V_H$, shifting the posterior expectation $\\mathbb{E}[V \\mid \\text{history}]$ and both quotes upward."
+    }
+  ]
+}

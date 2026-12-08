@@ -1,0 +1,51 @@
+{
+  "id": "ml_02_karpathy_makemore1",
+  "coreNotesMarkdown": "## Core Mathematical & Microstructure Notes\n\n### 1. From Empirical Markov Counts to Log-Linear Logits\nFor a discrete state space $\\mathcal{V}$ of size $V$ (e.g., quantized midprice tick transitions $\\{-2,-1,0,+1,+2\\}$ or LOB event symbols), the maximum-likelihood bigram estimator with Laplace smoothing $\\alpha > 0$ is:\n$$\\hat{P}(s_{t+1}=j \\mid s_t=i) = \\frac{N_{ij} + \\alpha}{\\sum_{k=1}^{V} (N_{ik} + \\alpha)}$$\nIn a single-layer log-linear model, one-hot encoding $e_i$ selects row $i$ of weight matrix $W \\in \\mathbb{R}^{V \\times V}$, yielding unnormalized log-counts (logits) $z = W_{i,:}$. Applying the softmax transform maps logits to the probability simplex:\n$$p_j = \\frac{e^{z_j}}{\\sum_{k=1}^{V} e^{z_k}}$$\n\n### 2. Log-Sum-Exp Numerical Stability\nNaive exponentiation `np.exp(z)` overflows IEEE-754 `float64` when $z_j > 709.78$. Subtracting $m = \\max_k z_k$ preserves softmax probabilities identically while guaranteeing $\\max_k (z_k - m) = 0$ and $\\sum_k e^{z_k - m} \\in [1, V]$:\n$$\\log p_y = z_y - m - \\log \\sum_{k=1}^{V} e^{z_k - m}$$\n\n### 3. Negative Log-Likelihood & Exact Cross-Entropy Gradient\nMaximizing joint likelihood $\\prod_{n=1}^{N} p_{y_n}^{(n)}$ is equivalent to minimizing mean Negative Log-Likelihood (cross-entropy):\n$$\\mathcal{L} = -\\frac{1}{N} \\sum_{n=1}^{N} \\log p_{y_n}^{(n)}$$\nIts exact analytical gradient with respect to logits $Z \\in \\mathbb{R}^{N \\times V}$ is remarkably clean:\n$$\\frac{\\partial \\mathcal{L}}{\\partial Z_{n,j}} = \\frac{1}{N}\\left(p_{n,j} - \\mathbb{I}[j = y_n]\\right)$$\nAt initialization with uniform logits ($p_j = 1/V$), the expected baseline NLL is $\\log V$; any trained model must beat both $\\log V$ and the smoothed empirical count baseline out-of-sample.\n\n### 4. Connection to Regularized MLE\nAdding L2 weight penalty $\\frac{\\lambda}{2}\\|W\\|_F^2$ to NLL pulls logits toward zero ($p_j \\to 1/V$), functioning as a differentiable continuous analogue of Dirichlet/Laplace count smoothing $\\alpha$ against rare-state overfitting.",
+  "syllabusPoints": [
+    "Compute smoothed empirical Markov transition matrices and out-of-sample NLL baselines",
+    "Implement numerically stable log-sum-exp softmax cross-entropy without float64 overflow",
+    "Derive and apply the exact logit gradient (p - one_hot(y)) / N in vectorized NumPy",
+    "Demonstrate equivalence between smoothed count tables and L2-regularized log-linear logits"
+  ],
+  "starterLabTitle": "Discrete Tick-Transition Bigram MLE vs Log-Linear Cross-Entropy",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script\nimport numpy as np\n\n\ndef log_softmax_nll(logits: np.ndarray, targets: np.ndarray) -> tuple[float, np.ndarray]:\n    # logits: (N, V), targets: (N,) integer indices\n    shifted = logits - np.max(logits, axis=1, keepdims=True)\n    exp_s = np.exp(shifted)\n    probs = exp_s / np.sum(exp_s, axis=1, keepdims=True)\n    n = logits.shape[0]\n    nll = float(-np.mean(np.log(probs[np.arange(n), targets] + 1e-15)))\n    dlogits = probs.copy()\n    dlogits[np.arange(n), targets] -= 1.0\n    dlogits /= n\n    return nll, dlogits\n\n\ndef main() -> None:\n    rng = np.random.default_rng(7)\n    # 5 quantized tick states: {-2, -1, 0, +1, +2} -> indices 0..4\n    v = 5\n    true_P = np.array([\n        [0.10, 0.20, 0.45, 0.20, 0.05],\n        [0.08, 0.15, 0.42, 0.27, 0.08],\n        [0.05, 0.22, 0.46, 0.22, 0.05],\n        [0.08, 0.27, 0.42, 0.15, 0.08],\n        [0.05, 0.20, 0.45, 0.20, 0.10],\n    ])\n    seq = [2]\n    for _ in range(4000):\n        seq.append(int(rng.choice(v, p=true_P[seq[-1]])))\n    seq_arr = np.array(seq, dtype=np.int64)\n    xs, ys = seq_arr[:-1], seq_arr[1:]\n    split = 3000\n    x_tr, y_tr = xs[:split], ys[:split]\n    x_val, y_val = xs[split:], ys[split:]\n\n    # 1. Empirical smoothed Markov count model\n    counts = np.ones((v, v), dtype=np.float64) * 1.0\n    np.add.at(counts, (x_tr, y_tr), 1.0)\n    P_hat = counts / counts.sum(axis=1, keepdims=True)\n    count_val_nll = float(-np.mean(np.log(P_hat[x_val, y_val])))\n\n    # 2. Log-linear neural logits trained via exact gradient descent\n    W = rng.normal(0.0, 0.01, size=(v, v))\n    lr, reg = 2.0, 1e-3\n    for step in range(250):\n        logits = W[x_tr]\n        nll, dlogits = log_softmax_nll(logits, y_tr)\n        dW = np.zeros_like(W)\n        np.add.at(dW, x_tr, dlogits)\n        dW += reg * W\n        W -= lr * dW\n\n    val_nll, _ = log_softmax_nll(W[x_val], y_val)\n    print(f\"Uniform baseline NLL: {np.log(v):.5f}\")\n    print(f\"Count MLE val NLL:    {count_val_nll:.5f}\")\n    print(f\"Log-linear val NLL:   {val_nll:.5f}\")\n    assert val_nll < np.log(v) - 0.1\n\n\nif __name__ == \"__main__\":\n    main()\n",
+  "antigravityBuildPrompt": "Implement a discrete order-book state transition engine in Python 3.12 + NumPy comparing smoothed N-gram Markov count models against a single-layer log-linear softmax model trained via exact analytical cross-entropy gradients. Include log-sum-exp numerical stability, chronological train/val/test evaluation reporting NLL and out-of-sample Brier score, and pytest checks proving gradient finite-difference equivalence and zero lookahead.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "Why do we subtract max(z) from logits before computing exp(z) in log-softmax?",
+      "options": [
+        "It centers the gradient mean to zero for faster Adam convergence",
+        "Because softmax is shift-invariant (exp(z_i - c)/sum exp(z_j - c) == exp(z_i)/sum exp(z_j)) and subtracting max(z) prevents float64 overflow",
+        "It converts Negative Log-Likelihood into Hinge loss",
+        "It enforces L1 sparsity on rare transitions"
+      ],
+      "correctIndex": 1,
+      "explanation": "Adding or subtracting any constant c from all logits cancels out in softmax, while c = max(z) ensures the largest exponent is 0 (exp(0)=1), eliminating overflow."
+    },
+    {
+      "id": "q2",
+      "stem": "In a 5-state discrete tick model, what NLL corresponds to an uninformative uniform baseline p = 1/5?",
+      "options": [
+        "0.200",
+        "1.000",
+        "ln(5) ≈ 1.609",
+        "5.000"
+      ],
+      "correctIndex": 2,
+      "explanation": "The cross-entropy of uniform predictions p_i = 1/V is -ln(1/V) = ln(V). For V=5, ln(5) ≈ 1.6094."
+    },
+    {
+      "id": "q3",
+      "stem": "What is the exact derivative of mean cross-entropy loss L = -(1/N) sum log p_{y_n} with respect to pre-softmax logits Z?",
+      "options": [
+        "(p - one_hot(y)) / N",
+        "-(p * one_hot(y)) / N",
+        "(log(p) - one_hot(y)) / N",
+        "p * (1 - p) / N"
+      ],
+      "correctIndex": 0,
+      "explanation": "Differentiating -z_y + log sum exp(z_k) yields -e_y + softmax(z), averaged over N samples."
+    }
+  ]
+}

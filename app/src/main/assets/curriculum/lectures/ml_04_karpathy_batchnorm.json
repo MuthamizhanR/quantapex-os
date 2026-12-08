@@ -1,0 +1,51 @@
+{
+  "id": "ml_04_karpathy_batchnorm",
+  "coreNotesMarkdown": "## Core Mathematical & Microstructure Notes\n\n### 1. The Hockey-Stick Loss Pathology & Initial Logits Scaling\nIf final-layer weights $W_2$ and biases $b_2$ are initialized too large, initial logits span $[-15, +15]$, making the softmax violently confident on wrong classes and wasting early optimization steps merely shrinking weights (\"hockey-stick\" loss curve). Scaling $W_{\\text{out}}$ by $\\sim 0.01$ and $b_{\\text{out}} = 0$ keeps initial NLL near $\\log V$.\n\n### 2. Variance-Preserving Kaiming Initialization\nConsider pre-activation $z = \\sum_{i=1}^{n_{\\text{in}}} w_i x_i$ with independent zero-mean $w_i, x_i$:\n$$\\text{Var}(z) = n_{\\text{in}} \\cdot \\text{Var}(w) \\cdot \\mathbb{E}[x^2]$$\nTo preserve unit variance across depth, we set:\n$$\\text{std}(W) = \\frac{\\text{gain}}{\\sqrt{n_{\\text{in}}}}$$\nwhere $\\text{gain} = \\sqrt{2}$ for ReLU (since half the distribution is zeroed, $\\mathbb{E}[\\text{ReLU}(z)^2] = \\frac{1}{2}\\text{Var}(z)$), $\\text{gain} = 5/3$ for $\\tanh$, and $\\text{gain} = 1$ for linear layers.\n\n### 3. Diagnosing Dead Neurons & Update-to-Data Ratios\n- **Saturated Tanh:** If $|h_i| > 0.99$ for $>95\\%$ of samples, $1 - h_i^2 \\approx 0$ kills backward signal.\n- **Dead ReLU:** If $z_i < 0$ across the entire dataset, the unit outputs $0$ with gradient $0$ forever.\n- **Healthy Update Ratio:** Track $\\log_{10}(\\|\\eta \\nabla W\\|_F / \\|W\\|_F)$ per layer; values near $-3$ ($\\approx 10^{-3}$) indicate well-conditioned learning rates.\n\n### 4. Why BatchNorm Leaks Temporal State in Quant Pipelines\nBatchNorm normalizes across the batch dimension $\\mathcal{B}$ using $(\\mu_{\\mathcal{B}}, \\sigma_{\\mathcal{B}}^2)$ at train time and exponential moving averages at inference, creating **train/inference skew** and **cross-sample coupling** (mixing ticks from different assets or timestamps inside one batch). For causal financial sequence models, replace BatchNorm with **LayerNorm** or **RMSNorm**, which normalize strictly per-sample / per-timestep across features.",
+  "syllabusPoints": [
+    "Derive Kaiming normal initialization std = gain / sqrt(fan_in) for ReLU and tanh",
+    "Diagnose tanh saturation, dead ReLU fractions, and log10(update / weight) ratios",
+    "Explain the hockey-stick initial loss artifact caused by oversized output logits",
+    "Contrast BatchNorm cross-sample coupling against causal per-token LayerNorm/RMSNorm"
+  ],
+  "starterLabTitle": "Kaiming Init vs Naive Init & Activation Saturation Diagnostics",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script\nimport numpy as np\n\n\ndef run_probe(init_scale_fn, label: str, depth: int = 6, width: int = 128) -> dict:\n    rng = np.random.default_rng(101)\n    x = rng.normal(0.0, 1.0, size=(512, width))\n    acts = [x]\n    weights = []\n    for _ in range(depth):\n        W = rng.normal(0.0, init_scale_fn(width), size=(width, width))\n        weights.append(W)\n        x = np.tanh(x @ W)\n        acts.append(x)\n\n    # Backward gradient flow from synthetic unit-variance upstream gradient\n    grad = rng.normal(0.0, 1.0 / np.sqrt(width), size=x.shape)\n    grad_stds = []\n    update_ratios = []\n    lr = 1e-2\n    for l in range(depth - 1, -1, -1):\n        h = acts[l + 1]\n        dz = (1.0 - h * h) * grad\n        dW = acts[l].T @ dz\n        grad = dz @ weights[l].T\n        grad_stds.append(float(np.std(dz)))\n        ratio = np.log10((lr * np.linalg.norm(dW)) / (np.linalg.norm(weights[l]) + 1e-12) + 1e-12)\n        update_ratios.append(float(ratio))\n\n    sat_pct = float(np.mean(np.abs(acts[-1]) > 0.99) * 100.0)\n    final_std = float(np.std(acts[-1]))\n    print(f\"[{label}] last_act_std={final_std:.4f}, sat(>0.99)={sat_pct:.2f}%, \"\n          f\"layer0_grad_std={grad_stds[-1]:.4e}, layer0_log10_upd={update_ratios[-1]:.2f}\")\n    return {\"final_std\": final_std, \"sat_pct\": sat_pct, \"grad_std0\": grad_stds[-1]}\n\n\nif __name__ == \"__main__\":\n    naive = run_probe(lambda n: 1.0, \"Naive N(0,1)   \")\n    kaiming = run_probe(lambda n: (5.0 / 3.0) / np.sqrt(n), \"Kaiming tanh   \")\n    assert naive[\"sat_pct\"] > 50.0, \"Naive N(0,1) should heavily saturate tanh\"\n    assert 0.45 < kaiming[\"final_std\"] < 0.85, \"Kaiming tanh should preserve activation std\"\n    assert kaiming[\"grad_std0\"] > naive[\"grad_std0\"] * 10.0\n",
+  "antigravityBuildPrompt": "Implement a NumPy deep-MLP diagnostic suite comparing naive N(0,1), Xavier, and Kaiming initialization alongside BatchNorm vs causal RMSNorm across 8-layer networks. Log per-layer activation std, saturation percentages, dead-ReLU rates, gradient norms, and log10 update-to-weight ratios, plus unit tests proving RMSNorm exhibits zero cross-batch sample coupling when shuffling or perturbing other rows in a batch.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "Why does Kaiming initialization for ReLU use std = sqrt(2 / n_in) instead of sqrt(1 / n_in)?",
+      "options": [
+        "ReLU doubles every positive input value",
+        "Zeroing negative pre-activations halves E[h^2] = 0.5 * Var(z), so a factor of 2 in weight variance restores unit signal variance",
+        "ReLU gradients are 2x larger than tanh gradients",
+        "To compensate for AdamW weight decay"
+      ],
+      "correctIndex": 1,
+      "explanation": "For a symmetric zero-mean pre-activation z, ReLU(z) sets half of the values to zero, cutting E[h^2] in half. Setting Var(W) = 2 / n_in preserves signal variance across layers."
+    },
+    {
+      "id": "q2",
+      "stem": "Why is standard BatchNorm hazardous inside a quantitative multi-asset or sequential alpha model?",
+      "options": [
+        "BatchNorm cannot be differentiated analytically",
+        "BatchNorm couples samples inside a mini-batch via shared batch mean/variance and relies on lagged running stats at inference, risking temporal/cross-asset leakage",
+        "BatchNorm forces all weights to be positive",
+        "BatchNorm has O(N^2) time complexity per layer"
+      ],
+      "correctIndex": 1,
+      "explanation": "BatchNorm mixes statistics across the batch dimension, leaking concurrent/future batch context during training and introducing train-test distribution skew."
+    },
+    {
+      "id": "q3",
+      "stem": "What target range for log10(||lr * dW|| / ||W||) typically indicates well-scaled layer learning rates?",
+      "options": [
+        "+1.0 (updates 10x larger than weights)",
+        "0.0 (updates equal to weight magnitude)",
+        "-3.0 (updates roughly 0.1% of weight magnitude per step)",
+        "-12.0 (machine epsilon)"
+      ],
+      "correctIndex": 2,
+      "explanation": "Karpathy's update-to-data diagnostic targets ~1e-3 (log10 ≈ -3.0); much larger causes instability and much smaller stalls training."
+    }
+  ]
+}

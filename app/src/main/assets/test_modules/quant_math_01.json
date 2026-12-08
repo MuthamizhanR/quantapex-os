@@ -1,0 +1,220 @@
+{
+  "moduleId": "quant_math_01",
+  "version": 1,
+  "title": "Quantitative Linear Algebra, Bayesian Inference & Stochastic Processes",
+  "category": "TRACK_MATH",
+  "difficulty": "JANE STREET / MIT",
+  "questionCount": 15,
+  "questions": [
+    {
+      "id": "qm_01",
+      "stem": "Let y = [3, 4, 5]^T in R^3 and define the 1D factor subspace spanned by u = [1, 1, 0]^T. Let P = u (u^T u)^(-1) u^T be the orthogonal projection matrix onto span(u). What are the projected vector y_hat = P y and the squared Euclidean norm of the orthogonal residual ||(I - P) y||_2^2?",
+      "codeSnippet": "import numpy as np\ny = np.array([3.0, 4.0, 5.0])\nu = np.array([1.0, 1.0, 0.0])",
+      "options": [
+        "y_hat = [3.5, 3.5, 0]^T and ||(I - P) y||_2^2 = 25.5",
+        "y_hat = [3.5, 3.5, 5]^T and ||(I - P) y||_2^2 = 0.5",
+        "y_hat = [7.0, 7.0, 0]^T and ||(I - P) y||_2^2 = 50.0",
+        "y_hat = [3.0, 4.0, 0]^T and ||(I - P) y||_2^2 = 25.0"
+      ],
+      "correctIndex": 0,
+      "explanation": "First compute u^T u = 1^2 + 1^2 + 0^2 = 2 and u^T y = 3(1) + 4(1) + 5(0) = 7. Thus y_hat = P y = (u^T y / u^T u) u = (7 / 2) [1, 1, 0]^T = [3.5, 3.5, 0]^T. The orthogonal residual is e = y - y_hat = [-0.5, 0.5, 5.0]^T. Notice u^T e = -0.5 + 0.5 + 0 = 0 (confirming orthogonality). Its squared norm is (-0.5)^2 + 0.5^2 + 5^2 = 0.25 + 0.25 + 25 = 25.5. Note that tr(P) = rank(u) = 1.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy experiment verifying idempotence (P @ P == P), symmetry (P.T == P), trace(P) == 1, and orthogonal residual decomposition ||y||_2^2 == ||P y||_2^2 + ||(I - P) y||_2^2."
+    },
+    {
+      "id": "qm_02",
+      "stem": "Consider the rank-1 factor loading matrix A = u v^T in R^(2x3), where u = [3, 4]^T and v = [1, 2, 2]^T. What are the nonzero singular value sigma_1(A), the Frobenius norm ||A||_F, and the spectral norm ||A^+||_2 of its Moore-Penrose pseudoinverse A^+?",
+      "codeSnippet": "u = np.array([[3.0], [4.0]])\nv = np.array([[1.0], [2.0], [2.0]])\nA = u @ v.T",
+      "options": [
+        "sigma_1 = 15, ||A||_F = 15, ||A^+||_2 = 1/15",
+        "sigma_1 = 25, ||A||_F = 25, ||A^+||_2 = 1/25",
+        "sigma_1 = 15, ||A||_F = 30, ||A^+||_2 = 1/5",
+        "sigma_1 = 8, ||A||_F = 15, ||A^+||_2 = 1/8"
+      ],
+      "correctIndex": 0,
+      "explanation": "Compute Euclidean norms: ||u||_2 = sqrt(3^2 + 4^2) = 5 and ||v||_2 = sqrt(1^2 + 2^2 + 2^2) = 3. Writing A = (||u||_2 ||v||_2) * (u/||u||_2) (v/||v||_2)^T gives the exact rank-1 SVD directly: u_1 = u/5, v_1 = v/3, sigma_1 = 5 * 3 = 15, and sigma_2 = 0. Since ||A||_F = sqrt(sum sigma_i^2), ||A||_F = 15. The Moore-Penrose pseudoinverse is A^+ = (1/sigma_1) v_1 u_1^T = (v u^T) / 225, whose sole nonzero singular value is 1/sigma_1 = 1/15, so ||A^+||_2 = 1/15.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy verification computing `np.linalg.svd(A)` and `np.linalg.pinv(A)` to confirm rank, Frobenius norm, and all four Moore-Penrose axioms (A A^+ A = A, A^+ A A^+ = A^+, symmetric projections)."
+    },
+    {
+      "id": "qm_03",
+      "stem": "You estimate an empirical correlation matrix C_hat = (1/T) X^T X from T = 400 days of standardized i.i.d. N(0, 1) returns across N = 100 stocks (aspect ratio q = N/T = 0.25). Under the Marchenko-Pastur theorem, what are the theoretical bulk noise eigenvalue bounds [lambda_-, lambda_+]?",
+      "codeSnippet": null,
+      "options": [
+        "[0.25, 2.25]",
+        "[0.50, 1.50]",
+        "[0.75, 1.25]",
+        "[0.00, 4.00]"
+      ],
+      "correctIndex": 0,
+      "explanation": "By the Marchenko-Pastur law for sigma^2 = 1 and q = N/T = 100/400 = 0.25, the asymptotic eigenvalue density of C_hat is supported on [lambda_-, lambda_+] = [(1 - sqrt(q))^2, (1 + sqrt(q))^2]. Here sqrt(q) = sqrt(0.25) = 0.5, giving lambda_- = (1 - 0.5)^2 = 0.25 and lambda_+ = (1 + 0.5)^2 = 2.25. Any sample eigenvalue inside [0.25, 2.25] is indistinguishable from pure random noise and must be shrunk or clipped before Markowitz mean-variance inversion.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy Monte Carlo simulation generating T=400 x N=100 i.i.d. N(0,1) returns, computing eigenvalues of (1/T) X.T @ X, and comparing empirical histogram edges against the Marchenko-Pastur PDF."
+    },
+    {
+      "id": "qm_04",
+      "stem": "A risk desk manually overrides the pairwise correlations of a 3-asset portfolio to an equicorrelation matrix R(rho) with 1 on the diagonal and rho = -0.60 on all three off-diagonals. Why does `np.linalg.cholesky(R)` immediately raise `LinAlgError`?",
+      "codeSnippet": "R = np.array([[1.0, -0.6, -0.6],\n              [-0.6, 1.0, -0.6],\n              [-0.6, -0.6, 1.0]])\nL = np.linalg.cholesky(R)",
+      "options": [
+        "Cholesky requires R to be upper triangular, not symmetric.",
+        "The eigenvalues of 3x3 equicorrelation R(rho) are (1 + 2*rho) and (1 - rho) (multiplicity 2); at rho = -0.60, 1 + 2(-0.60) = -0.20 < 0, violating positive definiteness.",
+        "Negative correlations always have determinant zero in 3x3 matrices.",
+        "IEEE-754 float64 cannot factor matrices with off-diagonals below -0.5."
+      ],
+      "correctIndex": 1,
+      "explanation": "Write R(rho) = (1 - rho) I_3 + rho 1 1^T, where 1 = [1, 1, 1]^T. The vector 1 is an eigenvector with eigenvalue (1 - rho) + 3*rho = 1 + 2*rho, and the 2D orthogonal subspace 1^perp has eigenvalue (1 - rho) with multiplicity 2. For R(rho) to be positive definite, we require 1 + 2*rho > 0 and 1 - rho > 0, i.e., rho in (-0.5, 1). At rho = -0.60, the eigenvalue along [1, 1, 1]^T is -0.20 (meaning portfolio variance w^T R w < 0 for w = [1, 1, 1]^T!), so Cholesky fails.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy script sweeping rho in [-0.7, 1.0] for N-asset equicorrelation matrices, checking `eigvalsh` bounds -1/(N-1) < rho < 1 and implementing Higham's nearest correlation matrix projection."
+    },
+    {
+      "id": "qm_05",
+      "stem": "A regression design matrix X in R^(500x20) has largest singular value sigma_max = 10 and smallest singular value sigma_min = 0.01. Comparing solving OLS via normal equations (X^T X) beta = X^T y versus QR/SVD directly on X, what are the 2-norm condition numbers kappa_2(X) and kappa_2(X^T X)?",
+      "codeSnippet": null,
+      "options": [
+        "kappa_2(X) = 10^3 and kappa_2(X^T X) = 10^3",
+        "kappa_2(X) = 10^3 and kappa_2(X^T X) = 10^6",
+        "kappa_2(X) = 10^2 and kappa_2(X^T X) = 10^4",
+        "kappa_2(X) = 10^3 and kappa_2(X^T X) = sqrt(10^3)"
+      ],
+      "correctIndex": 1,
+      "explanation": "By definition, kappa_2(X) = sigma_max(X) / sigma_min(X) = 10 / 0.01 = 10^3. Because X^T X has eigenvalues sigma_i(X)^2, its singular values are squared, making kappa_2(X^T X) = (sigma_max / sigma_min)^2 = (10^3)^2 = 10^6. Forming X^T X squares the condition number and doubles the decimal digits lost to IEEE-754 rounding (~6 digits lost instead of ~3), which is why QR (`np.linalg.lstsq`) or Ridge `(X^T X + lambda I)` is strictly preferred over naive normal equations.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy experiment constructing a Vandermonde matrix with kappa_2(X) = 10^6 and comparing parameter recovery error of normal equations `solve(X.T @ X, X.T @ y)` vs `np.linalg.lstsq` (SVD) and `np.linalg.qr`."
+    },
+    {
+      "id": "qm_06",
+      "stem": "In a Glosten-Milgrom Bayesian tick model, prior probability of an informed buyer regime H_1 is P(H_1) = 0.20 (where P(Up | H_1) = 0.70) versus noise regime H_0 with P(H_0) = 0.80 (where P(Up | H_0) = 0.50). Given 3 consecutive independent Up trades (U, U, U), what is the exact posterior probability P(H_1 | UUU)?",
+      "codeSnippet": null,
+      "options": [
+        "0.2000 (unchanged due to i.i.d. noise)",
+        "0.3430",
+        "0.4069 (343 / 843)",
+        "0.5833 (7 / 12)"
+      ],
+      "correctIndex": 2,
+      "explanation": "Use Bayes' rule in odds form: Posterior Odds = Prior Odds * Likelihood Ratio. Prior odds O_0 = P(H_1) / P(H_0) = 0.20 / 0.80 = 1/4. For 3 independent Up ticks, the likelihood ratio is LR = (0.70 / 0.50)^3 = (7/5)^3 = 343 / 125 = 2.744. Thus posterior odds O_3 = (1/4) * (343/125) = 343 / 500 = 0.686. Converting odds back to probability: P(H_1 | UUU) = O_3 / (1 + O_3) = 343 / (500 + 343) = 343 / 843 ≈ 0.40688.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 simulation of sequential Bayesian log-odds updating over 1,000 simulated Glosten-Milgrom ticks, tracking posterior P(H_1 | data) convergence and bid/ask spread collapse."
+    },
+    {
+      "id": "qm_07",
+      "stem": "You model a strategy's win probability theta using a conjugate prior theta ~ Beta(alpha=2, beta=8). Over 10 independent live trades, the strategy records 6 wins and 4 losses. What are the posterior predictive probability P(next trade wins | data) and the posterior variance Var(theta | data)?",
+      "codeSnippet": null,
+      "options": [
+        "P(win | data) = 0.40, Var(theta | data) = 4/350 (~0.01143)",
+        "P(win | data) = 0.60, Var(theta | data) = 0.02400",
+        "P(win | data) = 0.40, Var(theta | data) = 0.01200",
+        "P(win | data) = 0.36, Var(theta | data) = 0.01091"
+      ],
+      "correctIndex": 0,
+      "explanation": "For a Beta(alpha, beta) prior with k = 6 wins and n - k = 4 losses, conjugacy gives posterior Beta(alpha' = 2 + 6, beta' = 8 + 4) = Beta(8, 12). The posterior predictive win probability equals the posterior mean: E[theta | data] = alpha' / (alpha' + beta') = 8 / 20 = 0.40 (shrunk from sample rate 0.60 toward the 0.20 prior). The posterior variance is (alpha' * beta') / ((alpha' + beta')^2 * (alpha' + beta' + 1)) = (8 * 12) / (400 * 21) = 96 / 8400 = 4 / 350 ≈ 0.0114286.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 script implementing Thompson Sampling and Beta-Binomial posterior updating across multiple alpha signals, computing exact credible intervals via `statistics` or numerical quadrature."
+    },
+    {
+      "id": "qm_08",
+      "stem": "A 2-state volatility regime Markov chain has transition matrix P = [[0.9, 0.1], [0.3, 0.7]] (State 0 = Low Vol, State 1 = High Vol), where P[i, j] = P(S_{t+1} = j | S_t = i). What are the stationary distribution pi = [pi_0, pi_1] and the expected hitting time from State 0 to State 1?",
+      "codeSnippet": "P = np.array([[0.9, 0.1],\n              [0.3, 0.7]])",
+      "options": [
+        "pi = [0.75, 0.25], expected hitting time = 10 steps",
+        "pi = [0.75, 0.25], expected hitting time = 3.33 steps",
+        "pi = [0.67, 0.33], expected hitting time = 10 steps",
+        "pi = [0.25, 0.75], expected hitting time = 9 steps"
+      ],
+      "correctIndex": 0,
+      "explanation": "Detailed balance / stationarity pi P = pi gives pi_0 * 0.1 = pi_1 * 0.3, so pi_0 = 3 * pi_1. Together with pi_0 + pi_1 = 1, we obtain pi_1 = 0.25 and pi_0 = 0.75. Thus the market spends 75% of long-run time in Low Vol and 25% in High Vol. Starting from State 0, the time to first enter State 1 is Geometric(p = 0.1), whose mean is 1 / 0.1 = 10 steps.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy script verifying `pi` via power iteration `P^k`, left-eigenvector `linalg.eig(P.T)`, and a 100,000-path Markov simulation measuring empirical first-passage time."
+    },
+    {
+      "id": "qm_09",
+      "stem": "For the same Markov transition matrix P = [[0.9, 0.1], [0.3, 0.7]], what is the second-largest eigenvalue lambda_2, and by what factor does any initial distribution error ||p_t - pi|| decay per step?",
+      "codeSnippet": null,
+      "options": [
+        "lambda_2 = 0.6; transient error decays geometrically as 0.6^t (spectral gap = 0.4).",
+        "lambda_2 = 0.7; transient error decays as 0.7^t.",
+        "lambda_2 = 0.2; transient error decays as 0.2^t.",
+        "lambda_2 = -0.6; distribution oscillates with period 2."
+      ],
+      "correctIndex": 0,
+      "explanation": "Every stochastic row matrix has Perron-Frobenius eigenvalue lambda_1 = 1. Since the sum of eigenvalues equals the trace tr(P) = 0.9 + 0.7 = 1.6, we immediately get lambda_2 = 1.6 - 1 = 0.6 (without solving a quadratic!). Expanding p_0 in left eigenvectors of P: p_0 P^t = pi + c_2 (0.6)^t v_2^T. Therefore deviations from the stationary regime decay strictly as 0.6^t, corresponding to spectral gap 1 - |lambda_2| = 0.4.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy experiment verifying trace-eigenvalue decomposition of P, plotting ||p_0 @ P^t - pi||_1 on a log scale to confirm exact slope ln(0.6)."
+    },
+    {
+      "id": "qm_10",
+      "stem": "An asset follows Geometric Brownian Motion dS_t = mu S_t dt + sigma S_t dW_t with arithmetic drift mu = 0.06/yr and volatility sigma = 0.40/yr. Over T = 1 year starting at S_0 = 100, what are the expected terminal price E[S_1] and the median terminal price Median(S_1)?",
+      "codeSnippet": null,
+      "options": [
+        "E[S_1] = 106.18, Median(S_1) = 106.18",
+        "E[S_1] = 106.18, Median(S_1) = 98.02 (log-drift = -0.02)",
+        "E[S_1] = 98.02, Median(S_1) = 106.18",
+        "E[S_1] = 106.00, Median(S_1) = 102.00"
+      ],
+      "correctIndex": 1,
+      "explanation": "By Ito's Lemma applied to f(S_t) = ln(S_t), f'(S) = 1/S and f''(S) = -1/S^2, so d(ln S_t) = (mu - 0.5 * sigma^2) dt + sigma dW_t. Here the Ito volatility drag is 0.5 * 0.40^2 = 0.08, so the log-return drift is mu - 0.5*sigma^2 = 0.06 - 0.08 = -0.02! Hence E[S_1] = 100 * exp(0.06) ≈ 106.18 (+6.18% arithmetic expectation), whereas Median(S_1) = 100 * exp(-0.02) ≈ 98.02 (-1.98% typical path!). High volatility causes positive arithmetic drift to produce a negative median compounding rate.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy Monte Carlo simulation of 200,000 GBM paths with mu=0.06, sigma=0.40, T=1 to verify E[S_T] ≈ 106.18 while >50% of paths finish below S_0 = 100."
+    },
+    {
+      "id": "qm_11",
+      "stem": "For standard Brownian motion W_t (W_0 = 0), what is the exact closed-form value of the Ito integral I_T = integral_0^T W_t dW_t, and what is its variance Var(I_T)?",
+      "codeSnippet": null,
+      "options": [
+        "I_T = (1/2) W_T^2, Var(I_T) = T^2 / 2",
+        "I_T = (1/2)(W_T^2 - T), Var(I_T) = T^2 / 2",
+        "I_T = (1/2)(W_T^2 + T), Var(I_T) = T^2",
+        "I_T = (1/2)(W_T^2 - T), Var(I_T) = T^2 / 4"
+      ],
+      "correctIndex": 1,
+      "explanation": "Apply Ito's Lemma to f(W_t) = W_t^2: df = 2 W_t dW_t + (1/2)(2)(dW_t)^2 = 2 W_t dW_t + dt because quadratic variation is (dW_t)^2 = dt. Integrating from 0 to T yields W_T^2 = 2 integral_0^T W_t dW_t + T, so I_T = (1/2)(W_T^2 - T). Notice E[I_T] = (1/2)(E[W_T^2] - T) = 0, preserving the martingale property! By Ito isometry, Var(I_T) = E[I_T^2] = integral_0^T E[W_t^2] dt = integral_0^T t dt = T^2 / 2.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy Riemann-sum verification comparing left-point Ito discretization sum(W_{t_i} * dW_i) against midpoint Stratonovich discretization sum(0.5*(W_{t_i}+W_{t_{i+1}}) * dW_i) to observe the exact -T/2 gap."
+    },
+    {
+      "id": "qm_12",
+      "stem": "A cointegrated pairs spread X_t follows an Ornstein-Uhlenbeck process dX_t = theta (mu - X_t) dt + sigma dW_t with mean-reversion speed theta = 10 /yr and diffusion sigma = 0.20 /sqrt(yr). What are the spread's half-life t_{1/2} and its stationary standard deviation sigma_inf?",
+      "codeSnippet": null,
+      "options": [
+        "t_{1/2} = ln(2)/10 ≈ 0.0693 yr; sigma_inf = 0.20 / sqrt(20) ≈ 0.0447",
+        "t_{1/2} = 1/10 = 0.1000 yr; sigma_inf = 0.20 / sqrt(10) ≈ 0.0632",
+        "t_{1/2} = ln(2)/10 ≈ 0.0693 yr; sigma_inf = 0.20 / 10 = 0.0200",
+        "t_{1/2} = 10 * ln(2) ≈ 6.93 yr; sigma_inf = 0.20 * sqrt(20) ≈ 0.8944"
+      ],
+      "correctIndex": 0,
+      "explanation": "The expected deviation satisfies E[X_t - mu] = (X_0 - mu) exp(-theta t). Setting exp(-theta t_{1/2}) = 1/2 yields half-life t_{1/2} = ln(2) / theta = 0.6931 / 10 ≈ 0.0693 yr (~17.5 trading days). The exact transition distribution is X_t | X_0 ~ N(mu + (X_0 - mu)e^{-theta t}, (sigma^2 / (2*theta))(1 - e^{-2*theta t})). Taking t -> inf gives stationary variance sigma_inf^2 = sigma^2 / (2*theta) = 0.04 / 20 = 0.002, so sigma_inf = sqrt(0.002) = 0.20 / sqrt(20) ≈ 0.04472.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy exact AR(1) OU simulator (using exact discrete transition coefficients rather than Euler approximation) and estimate theta, mu, sigma via OLS regression of X_{t+dt} on X_t."
+    },
+    {
+      "id": "qm_13",
+      "stem": "Standard Brownian motion W_t starts at W_0 = 0. What is the exact probability that the running maximum M_T = max_{0 <= t <= T} W_t touches or exceeds the 1-sigma barrier a = sqrt(T) at any time during [0, T]?",
+      "codeSnippet": null,
+      "options": [
+        "1 - Phi(1) ≈ 15.87%",
+        "2 * (1 - Phi(1)) ≈ 31.73%",
+        "1 - Phi(2) ≈ 2.28%",
+        "0.5000 (50.00%)"
+      ],
+      "correctIndex": 1,
+      "explanation": "By Andre's Reflection Principle for Brownian motion, every path reaching level a before time T has an equally likely reflected twin after first hitting tau_a that ends below a at time T. Formally, P(M_T >= a) = P(M_T >= a, W_T >= a) + P(M_T >= a, W_T < a) = 2 * P(W_T >= a) = 2 * (1 - Phi(a / sqrt(T))). For a = sqrt(T), P(M_T >= sqrt(T)) = 2 * (1 - Phi(1)) ≈ 2 * 0.158655 = 31.73%, which is exactly double the terminal exceedance probability (critical for stop-loss hit rates!).",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy fine-grid Brownian path simulator (dt = 1/10000) verifying the Reflection Principle across barriers a in [0.5, 1.0, 1.5, 2.0] and quantifying discrete-monitoring discretization bias."
+    },
+    {
+      "id": "qm_14",
+      "stem": "A fair symmetric random walk S_n (S_0 = 0, steps +1 or -1 with prob 1/2) stops at the first time tau when S_n hits either -3 (stop-loss) or +5 (take-profit). Using Optional Stopping on martingales S_n and S_n^2 - n, what are P(S_tau = +5) and the expected stopping time E[tau]?",
+      "codeSnippet": null,
+      "options": [
+        "P(S_tau = +5) = 3/8 (0.375), E[tau] = 15 steps",
+        "P(S_tau = +5) = 5/8 (0.625), E[tau] = 15 steps",
+        "P(S_tau = +5) = 3/8 (0.375), E[tau] = 8 steps",
+        "P(S_tau = +5) = 1/2 (0.500), E[tau] = 16 steps"
+      ],
+      "correctIndex": 0,
+      "explanation": "Because S_n is a bounded martingale up to tau (|S_{n ^ tau}| <= 5) and E[tau] < inf, Optional Stopping gives E[S_tau] = S_0 = 0. Thus p*(+5) + (1-p)*(-3) = 0 => 8p = 3 => p = 3/8 = 0.375. Second, S_n^2 - n is also a martingale (since E[(S_{n+1})^2 - S_n^2 | F_n] = E[2 S_n X_{n+1} + X_{n+1}^2 | F_n] = 1). Optional Stopping gives E[S_tau^2] = E[tau], so E[tau] = (3/8)*(5^2) + (5/8)*((-3)^2) = (75 + 45)/8 = 120/8 = 15 = a*b.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy Monte Carlo verification of 100,000 stopped symmetric random walks with boundaries (-a, +b) to validate P(+b) = a/(a+b) and E[tau] = a*b."
+    },
+    {
+      "id": "qm_15",
+      "stem": "A binary-like log-normal payoff pays exp(X) where X ~ N(0, sigma^2) with sigma = 0.20, while a linear payoff pays 1 + X. Using exact moment-generating / Jensen convexity properties, what is E[exp(X)] compared to exp(E[X])?",
+      "codeSnippet": null,
+      "options": [
+        "E[exp(X)] = 1.0000 = exp(E[X])",
+        "E[exp(X)] = exp(0.02) ≈ 1.0202 > exp(E[X]) = 1.0000",
+        "E[exp(X)] = exp(-0.02) ≈ 0.9802 < exp(E[X]) = 1.0000",
+        "E[exp(X)] = exp(0.04) ≈ 1.0408 > exp(E[X]) = 1.0000"
+      ],
+      "correctIndex": 1,
+      "explanation": "Because f(x) = exp(x) is strictly convex (f''(x) = exp(x) > 0), Jensen's Inequality guarantees E[exp(X)] > exp(E[X]) = 1 whenever Var(X) > 0. For X ~ N(mu, sigma^2), the exact moment generating function evaluated at t = 1 gives E[exp(X)] = exp(mu + 0.5 * sigma^2). With mu = 0 and sigma = 0.20, 0.5 * sigma^2 = 0.5 * 0.04 = 0.02, so E[exp(X)] = exp(0.02) ≈ 1.020201. This exact +0.5*sigma^2 convexity adjustment underlies log-normal forward pricing and SOFR/CMS convexity corrections.",
+      "antigravityFollowupPrompt": "Build a bare-metal Python 3.12 + NumPy numerical integration and Monte Carlo experiment comparing E[f(X)] vs f(E[X]) for convex payoffs (exp(X), max(X, 0)) and concave utility (ln(1+X))."
+    }
+  ]
+}

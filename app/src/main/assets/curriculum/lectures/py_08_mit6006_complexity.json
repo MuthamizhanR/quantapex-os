@@ -1,0 +1,51 @@
+{
+  "id": "py_08_mit6006_complexity",
+  "coreNotesMarkdown": "## Core Architecture / Derivation: Asymptotic Complexity & Cache-Aware Latency\n\nIn low-latency market data pipelines, **average-case $O(1)$ is useless if worst-case tail latency spikes to $O(N)$** during a market open burst—because a single 5 ms GC pause or hash rehash loses queue priority at the exchange.\n\n### 1. Asymptotic Bounds & Tail Latency\n- **Worst-case $O(f(n))$**: Holds for *every* input of size $n$ (e.g., binary search, AVL tree lookup).\n- **Amortized $O(1)$**: Average cost per operation over a sequence of $M$ operations is $O(1)$ even if individual operations cost $O(M)$ (e.g., `list.append` doubling capacity, `dict` resizing at 2/3 load factor).\n  - **Trading implication**: Pre-size buffers (`collections.deque(maxlen=W)` or fixed `np.empty(MAX_EVENTS)`) at startup so dynamic resizing never occurs during trading hours.\n\n### 2. Hidden $O(N^2)$ Python Traps\n- `list.pop(0)` or `list.insert(0, x)` shifts all $N$ remaining pointers in C (`memmove`), making a loop of $N$ pops $O(N^2)$! Use `collections.deque` (doubly-linked 64-pointer blocks, $O(1)$ both ends) or a **contiguous ring buffer** (`idx = (head + k) % W`).\n- `x in my_list` is $O(N)$ linear scan; `x in my_set` is $O(1)$ expected hash lookup.\n- Repeated string concatenation `s += chunk` inside a loop can degrade to $O(N^2)$ if references prevent in-place resizing; collect into a list and `\"\".join(parts)`.\n\n### 3. Cache-Aware vs Cache-Oblivious Access\nModern L1d cache is ~32–64 KiB (latency ~1 ns), L2 ~256–1024 KiB (~4 ns), and DRAM ~60–100 ns. A pointer-chasing linked list (`O(1)` asymptotic step) can lose to a contiguous `np.ndarray` scan (`O(N)`) for moderate $N$ because sequential hardware prefetching eliminates DRAM stalls.",
+  "syllabusPoints": [
+    "Distinguish worst-case, expected, and amortized asymptotic bounds and explain why amortized resizing causes p99.9 tail-latency spikes.",
+    "Eliminate accidental O(N^2) bottlenecks (`list.pop(0)`, membership tests on lists) using O(1) ring buffers and hash tables.",
+    "Implement a fixed-capacity contiguous circular ring buffer for O(1) worst-case rolling tick windows without heap allocations.",
+    "Quantify L1/L2 cache-line prefetching effects comparing contiguous arrays against pointer-chasing structures."
+  ],
+  "starterLabTitle": "Zero-Allocation O(1) Worst-Case Ring Buffer vs Naive List Window",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script (no external network required)\nimport time\nimport numpy as np\n\n\nclass FixedRingBuffer:\n    \"\"\"O(1) worst-case append & rolling mean with zero dynamic resizing.\"\"\"\n\n    def __init__(self, capacity: int) -> None:\n        if capacity <= 0:\n            raise ValueError(\"capacity must be positive\")\n        self.capacity = capacity\n        self._buf = np.zeros(capacity, dtype=np.float64)\n        self._head = 0\n        self._count = 0\n        self._running_sum = 0.0\n\n    def push(self, value: float) -> float:\n        if self._count == self.capacity:\n            self._running_sum -= self._buf[self._head]\n        else:\n            self._count += 1\n        self._buf[self._head] = value\n        self._running_sum += value\n        self._head = (self._head + 1) % self.capacity\n        return self._running_sum / self._count\n\n\ndef benchmark_tail_vs_ring(n_ticks: int = 40_000, window: int = 2_000) -> None:\n    rng = np.random.default_rng(11)\n    stream = rng.normal(100.0, 0.5, size=n_ticks)\n\n    # Naive O(N * W) list.pop(0) + sum()\n    naive_q: list[float] = []\n    t0 = time.perf_counter()\n    naive_last = 0.0\n    for x in stream:\n        naive_q.append(float(x))\n        if len(naive_q) > window:\n            naive_q.pop(0)\n        naive_last = sum(naive_q) / len(naive_q)\n    t1 = time.perf_counter()\n\n    # O(1) per-tick RingBuffer\n    ring = FixedRingBuffer(window)\n    t2 = time.perf_counter()\n    ring_last = 0.0\n    for x in stream:\n        ring_last = ring.push(float(x))\n    t3 = time.perf_counter()\n\n    assert abs(naive_last - ring_last) < 1e-9\n    print(f\"Naive list.pop(0)+sum: {(t1 - t0) * 1e3:.2f} ms\")\n    print(f\"FixedRingBuffer O(1):  {(t3 - t2) * 1e3:.2f} ms\")\n\n\nif __name__ == \"__main__\":\n    benchmark_tail_vs_ring()\n",
+  "antigravityBuildPrompt": "Build a production-grade Fixed-Capacity Tick Ring Buffer & Latency Profiler in Python 3.12 + NumPy with strict invariants: O(1) worst-case push/query with zero post-init heap allocation, Kahan/compensated running sum to prevent drift over 10^8 updates, and p50/p99/p99.9 latency histogram reporting.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "What is the time complexity of calling `q.pop(0)` `N` times to drain a Python `list` of length `N`?",
+      "options": [
+        "$O(N)$",
+        "$O(N \\log N)$",
+        "$O(N^2)$ because each `pop(0)` shifts all remaining pointers left via `memmove`",
+        "$O(1)$ amortized"
+      ],
+      "correctIndex": 2,
+      "explanation": "A Python `list` is a contiguous array of `PyObject*` pointers. Removing index 0 requires shifting `N - 1`, then `N - 2`, ..., `1` elements, totaling `N(N-1)/2 = Theta(N^2)` pointer moves."
+    },
+    {
+      "id": "q2",
+      "stem": "Why does an amortized $O(1)$ dynamic array (`list.append` or `dict` insert) still risk violating strict latency SLAs in live market-data ingestion?",
+      "options": [
+        "Amortized $O(1)$ guarantees every individual operation takes constant time.",
+        "Periodic capacity doubling triggers an $O(N)$ contiguous reallocation and element copy on a single unlucky tick, spiking p99.9 tail latency.",
+        "Dynamic arrays cannot be indexed in $O(1)$.",
+        "Python disables the GIL during `list` resizing."
+      ],
+      "correctIndex": 1,
+      "explanation": "Amortized complexity averages cost over a sequence, hiding occasional $O(N)$ table resizes or rehashes that cause severe single-tick latency spikes."
+    },
+    {
+      "id": "q3",
+      "stem": "Why can a linear scan over a small contiguous `np.ndarray` outperform an $O(1)$-per-step pointer-linked list?",
+      "options": [
+        "CPython runs `np.ndarray` scans in bytecode.",
+        "Sequential strides maximize 64-byte cache-line reuse and hardware prefetching, avoiding DRAM cache misses caused by scattered heap pointers.",
+        "Linked lists require $O(\\log N)$ time to follow each `next` pointer.",
+        "`np.ndarray` compresses elements in L1 cache."
+      ],
+      "correctIndex": 1,
+      "explanation": "Pointer chasing jumps to unpredictable heap addresses, incurring ~60–100 ns DRAM latency per miss, whereas sequential array access pulls 8 `float64` values per 64-byte cache line with hardware prefetch."
+    }
+  ]
+}

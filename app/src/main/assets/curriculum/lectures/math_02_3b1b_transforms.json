@@ -1,0 +1,51 @@
+{
+  "id": "math_02_3b1b_transforms",
+  "coreNotesMarkdown": "## Core Architecture / Derivation: Linear Transformations, Covariance & Space Distortion\n\nEvery $M \\times N$ matrix $A$ is a **linear operator** mapping vectors $\\mathbf{x} \\in \\mathbb{R}^N$ to $A\\mathbf{x} \\in \\mathbb{R}^M$ where the $j$-th column of $A$ is simply where the $j$-th standard basis vector $\\mathbf{e}_j$ lands: $A\\mathbf{e}_j = A_{:, j}$.\n\n### 1. Factor Loadings & Covariance as Geometry\nSuppose $K$ independent unit-variance shocks $\\mathbf{z} \\sim (\\mathbf{0}, I_K)$ drive $N$ assets through a factor-loading matrix $B \\in \\mathbb{R}^{N \\times K}$:\n$$\\mathbf{r} = B\\mathbf{z} + \\boldsymbol{\\epsilon}, \\quad \\text{Cov}(\\boldsymbol{\\epsilon}) = D.$$\nThe linear map $B$ stretches and rotates the unit sphere $\\|\\mathbf{z}\\|_2 = 1$ into an **ellipsoid** in asset return space, producing the covariance operator:\n$$\\Sigma = \\mathbb{E}[\\mathbf{r}\\mathbf{r}^\\top] = B B^\\top + D.$$\n- Portfolio variance is the quadratic form $\\sigma_p^2(\\mathbf{w}) = \\mathbf{w}^\\top \\Sigma \\mathbf{w} = \\|\\Sigma^{1/2}\\mathbf{w}\\|_2^2$.\n\n### 2. Matrix Multiplication = Composition of Operators\nApplying transform $A$ after $B$ corresponds to $(AB)\\mathbf{x} = A(B\\mathbf{x})$. In general $AB \\ne BA$ because rotating then scaling yields a different ellipsoid than scaling then rotating.\n- **Determinant $\\det(A)$**: Signed $N$-dimensional volume scaling factor of the linear map. If $\\det(\\Sigma) = 0$, the return ellipsoid is flat along at least one direction—meaning two asset combinations move identically (collinearity / singular $\\Sigma$).\n\n### 3. Whitening Transformation ($\\Sigma^{-1/2}$)\nTo remove correlation and unit-scale all asset directions simultaneously, apply the **Mahalanobis / ZCA whitening** operator $\\Sigma^{-1/2}$:\n$$\\tilde{\\mathbf{r}} = \\Sigma^{-1/2} \\mathbf{r} \\implies \\text{Cov}(\\tilde{\\mathbf{r}}) = \\Sigma^{-1/2} \\Sigma \\Sigma^{-1/2} = I_N.$$",
+  "syllabusPoints": [
+    "Interpret matrix columns as transformed basis vectors and matrix multiplication AB as sequential operator composition.",
+    "Derive the asset covariance operator Sigma = B B^T + D from linear factor transformations of uncorrelated shocks.",
+    "Relate det(Sigma) to geometric volume collapse and detect collinearity or singular risk matrices.",
+    "Construct a ZCA/Mahalanobis whitening transformation Sigma^(-1/2) to map correlated returns onto isotropic uncorrelated space."
+  ],
+  "starterLabTitle": "Covariance Ellipsoid Generator & ZCA Whitening Operator",
+  "starterLabPythonCode": "# Runnable Python 3.12 + NumPy script (no external network required)\nimport numpy as np\n\n\ndef simulate_factor_returns_and_whiten(n_samples: int = 10_000) -> None:\n    rng = np.random.default_rng(21)\n    # Linear operator B mapping 2 orthogonal factors into 3 correlated assets\n    B = np.array([\n        [0.8,  0.1],\n        [0.7, -0.3],\n        [0.9,  0.2],\n    ], dtype=np.float64)\n    idio_std = np.array([0.15, 0.20, 0.12], dtype=np.float64)\n\n    z = rng.normal(0.0, 1.0, size=(n_samples, 2))\n    eps = rng.normal(0.0, 1.0, size=(n_samples, 3)) * idio_std\n    R = z @ B.T + eps  # shape (T, 3)\n\n    Sigma_theo = B @ B.T + np.diag(idio_std ** 2)\n    Sigma_emp = np.cov(R, rowvar=False, ddof=1)\n    print(\"Theoretical Sigma:\\n\", np.round(Sigma_theo, 4))\n    print(\"Empirical Sigma:\\n\", np.round(Sigma_emp, 4))\n    print(\"det(Sigma_emp):\", f\"{np.linalg.det(Sigma_emp):.6f}\")\n\n    # Symmetric ZCA whitening: W = Sigma^(-1/2) = V diag(1/sqrt(lam)) V^T\n    eigvals, eigvecs = np.linalg.eigh(Sigma_emp)\n    assert np.all(eigvals > 0.0)\n    W_zca = eigvecs @ np.diag(1.0 / np.sqrt(eigvals)) @ eigvecs.T\n    R_white = (R - R.mean(axis=0)) @ W_zca.T\n    cov_white = np.cov(R_white, rowvar=False, ddof=1)\n\n    assert np.allclose(cov_white, np.eye(3), atol=1e-10)\n    print(\"Whitened covariance max abs error vs I_3:\", f\"{np.max(np.abs(cov_white - np.eye(3))):.2e}\")\n\n\nif __name__ == \"__main__\":\n    simulate_factor_returns_and_whiten()\n",
+  "antigravityBuildPrompt": "Build a production-grade Linear Covariance Geometry & Mahalanobis Whitening Engine in Python 3.12 + NumPy with strict invariants: verify `Sigma = B B^T + D` positive definiteness, compute symmetric ZCA and Cholesky whitening transforms, assert whitened empirical covariance equals `I_N` to 1e-10, and measure Mahalanobis distance outlier flags.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "If uncorrelated latent factors $\\mathbf{z}$ have covariance $I_K$ and asset returns satisfy $\\mathbf{r} = B\\mathbf{z}$ (zero idiosyncratic noise), what is the covariance matrix of $\\mathbf{r}$?",
+      "options": [
+        "$B^\\top B$",
+        "$B B^\\top$",
+        "$B^{-1}$",
+        "$\\det(B) I_N$"
+      ],
+      "correctIndex": 1,
+      "explanation": "$\\mathbb{E}[(B\\mathbf{z})(B\\mathbf{z})^\\top] = B \\mathbb{E}[\\mathbf{z}\\mathbf{z}^\\top] B^\\top = B I_K B^\\top = B B^\\top$ (an $N \\times N$ matrix)."
+    },
+    {
+      "id": "q2",
+      "stem": "What does $\\det(\\Sigma) = 0$ tell a quantitative researcher geometrically and financially?",
+      "options": [
+        "Every asset has positive expected return.",
+        "The linear transformation collapses space into a lower-dimensional subspace, meaning at least one portfolio combination has zero variance (exact collinearity).",
+        "All assets are mutually orthogonal.",
+        "Portfolio risk increases exponentially."
+      ],
+      "correctIndex": 1,
+      "explanation": "The determinant measures signed volume scaling. Zero determinant means $\\Sigma$ maps some non-zero portfolio $\\mathbf{w} \\ne \\mathbf{0}$ to $\\Sigma\\mathbf{w} = \\mathbf{0}$, giving $\\mathbf{w}^\\top \\Sigma \\mathbf{w} = 0$ and making $\\Sigma$ non-invertible."
+    },
+    {
+      "id": "q3",
+      "stem": "What is the effect of multiplying zero-mean return vectors $\\mathbf{r}$ by the ZCA whitening matrix $\\Sigma^{-1/2}$?",
+      "options": [
+        "It maximizes pairwise asset correlations.",
+        "It rotates and scales the return ellipsoid back into the unit sphere so all transformed components are uncorrelated with unit variance ($\\text{Cov} = I$).",
+        "It projects returns onto the single largest eigenvector only.",
+        "It sets all sample means to $1.0$."
+      ],
+      "correctIndex": 1,
+      "explanation": "$\\text{Cov}(\\Sigma^{-1/2}\\mathbf{r}) = \\Sigma^{-1/2}\\Sigma\\Sigma^{-1/2} = I$, removing both variance differences and cross-correlations."
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@quantapex/gpu-build-pipeline",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Build-time WGSL shader validation (vercel-labs/vgpu) and Libraries.dev (border-beam, thinking-orbs, metal-fx, img-fx) token compiler for QuantApex OS Native Android.",
+  "scripts": {
+    "validate-and-emit": "node ./compile-gpu-manifest.mjs"
+  },
+  "dependencies": {
+    "vgpu": "latest",
+    "border-beam": "latest",
+    "thinking-orbs": "latest",
+    "metal-fx": "latest",
+    "img-fx": "latest"
+  }
+}
