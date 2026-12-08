@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,7 +20,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.BugReport
@@ -229,56 +233,83 @@ fun QuantApexRootShell() {
     ) {
         if (isExpandedTablet) {
             Row(modifier = Modifier.fillMaxSize()) {
-                NavigationRail(
-                    containerColor = palette.surface,
-                    contentColor = palette.textPrimary,
+                Column(
                     modifier = Modifier
-                        .width(80.dp)
+                        .width(72.dp)
                         .fillMaxHeight()
+                        .background(palette.surface)
+                        .padding(vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Q·APEX",
-                        style = ApexTabularMono.copy(
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.bidEmerald
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 8.dp)
+                            .background(palette.bidEmerald.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 7.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Q·AX",
+                            style = ApexTabularMono.copy(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.bidEmerald
+                            )
                         )
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .verticalScroll(rememberScrollState()),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         ApexDestination.entries.forEach { dest ->
                             val selected = activeRoute == dest
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { navigateCleanly(dest) },
-                                icon = {
+                            Row(
+                                modifier = Modifier
+                                    .width(64.dp)
+                                    .height(52.dp)
+                                    .background(
+                                        color = if (selected) palette.signalCyan.copy(alpha = 0.14f) else Color.Transparent,
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable { navigateCleanly(dest) },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(3.dp)
+                                        .height(if (selected) 26.dp else 0.dp)
+                                        .background(
+                                            color = palette.signalCyan,
+                                            shape = RoundedCornerShape(2.dp)
+                                        )
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
                                     Icon(
                                         imageVector = dest.icon,
-                                        contentDescription = dest.shortLabel
+                                        contentDescription = dest.shortLabel,
+                                        tint = if (selected) palette.signalCyan else palette.textMuted
                                     )
-                                },
-                                label = {
+                                    Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = dest.shortLabel,
-                                        fontSize = 10.sp,
+                                        style = ApexTabularMono.copy(
+                                            fontSize = 9.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) palette.signalCyan else palette.textMuted
+                                        ),
                                         maxLines = 1
                                     )
-                                },
-                                colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = palette.obsidian,
-                                    selectedTextColor = palette.signalCyan,
-                                    indicatorColor = palette.signalCyan,
-                                    unselectedIconColor = palette.textMuted,
-                                    unselectedTextColor = palette.textMuted
-                                )
-                            )
+                                }
+                            }
                         }
                     }
                 }

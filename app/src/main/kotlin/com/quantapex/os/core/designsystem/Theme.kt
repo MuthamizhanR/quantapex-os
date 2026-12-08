@@ -36,26 +36,26 @@ import com.quantapex.os.core.prompt.AntigravitySpecGenerator
 
 @Immutable
 data class StudioColorPalette(
-    val obsidian: Color = Color(0xFF070A0F),
-    val codeBackground: Color = Color(0xFF05080C),
-    val surface: Color = Color(0xFF0E141D),
-    val surfaceElevated: Color = Color(0xFF151E2B),
-    val surfaceHighlight: Color = Color(0xFF1C2838),
-    val border: Color = Color(0xFF223146),
-    val bidEmerald: Color = Color(0xFF00E676),
-    val bidEmeraldDim: Color = Color(0xFF0A3624),
-    val askCrimson: Color = Color(0xFFFF5252),
-    val askCrimsonDim: Color = Color(0xFF3E141A),
-    val signalCyan: Color = Color(0xFF00B0FF),
-    val signalCyanDim: Color = Color(0xFF0A2E46),
-    val amber: Color = Color(0xFFFFD740),
-    val amberDim: Color = Color(0xFF3B2F0B),
-    val violet: Color = Color(0xFFB388FF),
-    val violetDim: Color = Color(0xFF291B45),
-    val inkWhite: Color = Color(0xFFF5F8FC),
-    val textPrimary: Color = Color(0xFFEBF1F8),
-    val textSecondary: Color = Color(0xFFAAB8CA),
-    val textMuted: Color = Color(0xFF71839B)
+    val obsidian: Color = Color(0xFF06080D),
+    val codeBackground: Color = Color(0xFF090D14),
+    val surface: Color = Color(0xFF0D121B),
+    val surfaceElevated: Color = Color(0xFF131B28),
+    val surfaceHighlight: Color = Color(0xFF1A2536),
+    val border: Color = Color(0xFF1E2B3E),
+    val bidEmerald: Color = Color(0xFF00E58F),
+    val bidEmeraldDim: Color = Color(0xFF072E20),
+    val askCrimson: Color = Color(0xFFFF4D6D),
+    val askCrimsonDim: Color = Color(0xFF3A101B),
+    val signalCyan: Color = Color(0xFF38BDF8),
+    val signalCyanDim: Color = Color(0xFF0A273D),
+    val amber: Color = Color(0xFFF59E0B),
+    val amberDim: Color = Color(0xFF362407),
+    val violet: Color = Color(0xFFA78BFA),
+    val violetDim: Color = Color(0xFF231842),
+    val inkWhite: Color = Color(0xFFF8FAFC),
+    val textPrimary: Color = Color(0xFFF1F5F9),
+    val textSecondary: Color = Color(0xFF94A3B8),
+    val textMuted: Color = Color(0xFF64748B)
 ) {
     fun trackAccent(track: QuantTrack): Color = when (track) {
         QuantTrack.TRACK_PY -> signalCyan
@@ -105,52 +105,52 @@ val ApexTabularMono = TextStyle(
     fontFamily = FontFamily.Monospace,
     fontFeatureSettings = "tnum",
     color = DefaultStudioColors.textPrimary,
-    fontSize = 13.sp,
-    lineHeight = 18.sp
+    fontSize = 12.5.sp,
+    lineHeight = 17.sp
 )
 
 val ApexTypography = Typography(
     headlineSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 21.sp,
-        lineHeight = 26.sp,
+        fontSize = 20.sp,
+        lineHeight = 25.sp,
         color = DefaultStudioColors.textPrimary
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
         color = DefaultStudioColors.textPrimary
     ),
     titleSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 19.sp,
+        fontSize = 13.5.sp,
+        lineHeight = 18.sp,
         color = DefaultStudioColors.textPrimary
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
+        fontSize = 13.5.sp,
+        lineHeight = 19.sp,
         color = DefaultStudioColors.textSecondary
     ),
     bodySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 17.sp,
+        fontSize = 11.5.sp,
+        lineHeight = 16.sp,
         color = DefaultStudioColors.textMuted
     ),
     labelMedium = TextStyle(
         fontFamily = FontFamily.Monospace,
         fontWeight = FontWeight.Medium,
         fontFeatureSettings = "tnum",
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
+        fontSize = 11.5.sp,
+        lineHeight = 15.sp,
         color = DefaultStudioColors.textSecondary
     )
 )
@@ -174,19 +174,69 @@ fun ApexBadge(
 ) {
     Surface(
         modifier = modifier.apexBrushedMetal(sheenColor = accent, cornerRadius = 6.dp),
-        color = accent.copy(alpha = 0.14f),
+        color = accent.copy(alpha = 0.12f),
         shape = RoundedCornerShape(6.dp),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.38f))
     ) {
         Text(
             text = text,
             style = ApexTabularMono.copy(
-                fontSize = 11.sp,
+                fontSize = 10.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = accent
             ),
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
         )
+    }
+}
+
+@Composable
+fun ApexSegmentedTabs(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    accent: Color = LocalStudioColors.current.signalCyan,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalStudioColors.current
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = palette.surface,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, palette.border)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            labels.forEachIndexed { idx, label ->
+                val active = idx == selectedIndex
+                Surface(
+                    onClick = { onSelect(idx) },
+                    modifier = Modifier.weight(1f),
+                    color = if (active) accent.copy(alpha = 0.16f) else Color.Transparent,
+                    shape = RoundedCornerShape(7.dp),
+                    border = if (active) BorderStroke(1.dp, accent.copy(alpha = 0.55f)) else null
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            maxLines = 1,
+                            style = ApexTabularMono.copy(
+                                fontSize = 11.5.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) accent else palette.textSecondary
+                            )
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

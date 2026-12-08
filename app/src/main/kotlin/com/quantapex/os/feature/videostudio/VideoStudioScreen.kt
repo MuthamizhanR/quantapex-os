@@ -149,59 +149,31 @@ fun VideoStudioScreen(
             .background(palette.obsidian)
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
-        // Top Header + Search + Open-Access Vault Switcher
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "OPEN-ACCESS VIDEO STUDIO",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                    )
-                    ApexBadge(
-                        text = "${catalog.size} LECTURES UNLOCKED",
-                        accent = palette.bidEmerald
-                    )
-                }
-                Text(
-                    text = "Zero course gates • Inline Error-153-proof player • Every lecture paired with bare-metal Python lab",
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = { showVaultGrid = !showVaultGrid },
-                    border = BorderStroke(1.dp, palette.signalCyan)
-                ) {
-                    Text(
-                        text = if (showVaultGrid) "Split Player + Lab" else "Browse All ${catalog.size} Thumbnails",
-                        style = ApexTabularMono.copy(color = palette.signalCyan, fontSize = 12.sp)
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Search & Track Filter Row (Single LazyRow so no nested horizontal scrolls)
+        // Compact Institutional Top Command Bar (Single Row on Tablet)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            Text(
+                text = "VIDEO STUDIO",
+                style = ApexTabularMono.copy(
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.textPrimary
+                )
+            )
+            ApexBadge(
+                text = "${catalog.size} OPEN",
+                accent = palette.bidEmerald
+            )
+
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                modifier = Modifier.width(if (isExpandedTablet) 300.dp else 190.dp),
+                modifier = Modifier.width(if (isExpandedTablet) 240.dp else 160.dp),
                 singleLine = true,
-                placeholder = { Text("Search MIT, Karpathy, LOB, SVD...", fontSize = 12.sp) },
+                placeholder = { Text("Search MIT, Karpathy, LOB...", fontSize = 11.5.sp) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = palette.textMuted) }
             )
 
@@ -233,6 +205,17 @@ fun VideoStudioScreen(
                         )
                     )
                 }
+            }
+
+            OutlinedButton(
+                onClick = { showVaultGrid = !showVaultGrid },
+                border = BorderStroke(1.dp, palette.signalCyan.copy(alpha = 0.6f)),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = if (showVaultGrid) "Player + Lab" else "Vault (${catalog.size})",
+                    style = ApexTabularMono.copy(color = palette.signalCyan, fontSize = 11.5.sp)
+                )
             }
         }
 
