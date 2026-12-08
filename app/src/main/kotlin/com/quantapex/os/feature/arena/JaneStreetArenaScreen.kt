@@ -116,7 +116,7 @@ fun JaneStreetArenaScreen(isExpandedTablet: Boolean) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.obsidian)
+            .background(palette.spatialBackgroundBrush())
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Text(

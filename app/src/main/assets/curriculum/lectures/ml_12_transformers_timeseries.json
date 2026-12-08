@@ -1,0 +1,39 @@
+{
+  "id": "ml_12_transformers_timeseries",
+  "coreNotesMarkdown": "# Causal Self-Attention Masks, Leakage Prevention & Financial Sequences\n\n## Causal Masking\n- In autoregressive Transformers each position may attend only to itself and earlier positions.\n- Implemented by adding a large negative bias (e.g., `-inf`) to attention scores for future tokens before the softmax.\n- Guarantees that the model cannot \"see\" future information during training or inference.\n\n## Leakage Prevention in Finance\n- Financial time\u2011series are strictly ordered; using future returns as features creates look\u2011ahead bias.\n- Causal masks are necessary but not sufficient: data pipelines must also enforce chronological splits (train/val/test) and avoid shuffling.\n- Rolling\u2011window features, lagged targets, and walk\u2011forward validation preserve temporal integrity.\n\n## Practical Tips\n1. Build the mask once per sequence length and reuse.\n2. Combine causal mask with padding mask via logical AND.\n3. Verify masked attention weights sum to 1 over allowed positions.\n4. In PyTorch: `mask = torch.tril(torch.ones(L, L)).bool()`; in pure Python use list comprehensions.\n\n## Key Takeaway\nCausal self\u2011attention + rigorous temporal data hygiene = trustworthy models for trading, risk, and forecasting.",
+  "syllabusPoints": [
+    "Construct and apply causal attention masks from first principles",
+    "Identify and eliminate look\u2011ahead leakage in financial pipelines",
+    "Design walk\u2011forward validation schemes for time\u2011series Transformers",
+    "Debug masked attention by inspecting weight distributions"
+  ],
+  "starterLabTitle": "Causal Mask Lab",
+  "starterLabPythonCode": "import math\nimport random\n\ndef causal_mask(seq_len):\n    return [[i >= j for j in range(seq_len)] for i in range(seq_len)]\n\ndef apply_mask(scores, mask):\n    return [[-math.inf if not mask[i][j] else scores[i][j] for j in range(len(scores[0]))] for i in range(len(scores))]\n\n# demo\nseq_len = 5\nscores = [[random.random() for _ in range(seq_len)] for _ in range(seq_len)]\nmask = causal_mask(seq_len)\nmasked = apply_mask(scores, mask)\nprint(\"Original:\", scores)\nprint(\"Masked:\", masked)",
+  "antigravityBuildPrompt": "Extend the lab: implement a mini Transformer block that uses the causal mask, train it on a synthetic AR(1) series, and compare forecast MSE with and without the mask.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "What is the primary purpose of a causal self\u2011attention mask in an autoregressive Transformer?",
+      "options": [
+        "Prevent future information from influencing current predictions",
+        "Accelerate matrix multiplication by sparsifying attention",
+        "Reduce the total number of model parameters",
+        "Allow the model to attend bidirectionally for richer context"
+      ],
+      "correctIndex": 0,
+      "explanation": "A causal mask adds -inf to attention scores for future positions, ensuring the softmax assigns zero probability to them. This enforces the autoregressive property that each token predicts only from past tokens."
+    },
+    {
+      "id": "q2",
+      "stem": "When modeling financial return series, which practice avoids look\u2011ahead leakage?",
+      "options": [
+        "Including next\u2011day returns as input features",
+        "Training only on past observations and validating on strictly later windows",
+        "Randomly shuffling the time steps before each epoch",
+        "Using a bidirectional Transformer without any masking"
+      ],
+      "correctIndex": 1,
+      "explanation": "Financial models must respect temporal order. Training on past data and validating on future, non\u2011overlapping windows (walk\u2011forward) guarantees no future information leaks into the training set."
+    }
+  ]
+}

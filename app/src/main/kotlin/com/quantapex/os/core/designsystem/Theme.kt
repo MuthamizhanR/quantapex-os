@@ -36,27 +36,35 @@ import com.quantapex.os.core.prompt.AntigravitySpecGenerator
 
 @Immutable
 data class StudioColorPalette(
-    val obsidian: Color = Color(0xFF06080D),
-    val codeBackground: Color = Color(0xFF090D14),
-    val surface: Color = Color(0xFF0D121B),
-    val surfaceElevated: Color = Color(0xFF131B28),
-    val surfaceHighlight: Color = Color(0xFF1A2536),
-    val border: Color = Color(0xFF1E2B3E),
-    val bidEmerald: Color = Color(0xFF00E58F),
-    val bidEmeraldDim: Color = Color(0xFF072E20),
-    val askCrimson: Color = Color(0xFFFF4D6D),
-    val askCrimsonDim: Color = Color(0xFF3A101B),
+    val isDark: Boolean = true,
+    val obsidian: Color = Color(0xFF0F172A),
+    val obsidianDeep: Color = Color(0xFF162033),
+    val codeBackground: Color = Color(0xFF0B1220),
+    val surface: Color = Color(0xFF162033),
+    val surfaceElevated: Color = Color(0xFF1E293B),
+    val surfaceHighlight: Color = Color(0xFF283548),
+    val border: Color = Color(0xFF334155),
+    val bidEmerald: Color = Color(0xFF10B981),
+    val bidEmeraldDim: Color = Color(0xFF064E3B),
+    val askCrimson: Color = Color(0xFFF43F5E),
+    val askCrimsonDim: Color = Color(0xFF4C0519),
     val signalCyan: Color = Color(0xFF38BDF8),
-    val signalCyanDim: Color = Color(0xFF0A273D),
+    val signalCyanDim: Color = Color(0xFF0C4A6E),
     val amber: Color = Color(0xFFF59E0B),
-    val amberDim: Color = Color(0xFF362407),
-    val violet: Color = Color(0xFFA78BFA),
-    val violetDim: Color = Color(0xFF231842),
+    val amberDim: Color = Color(0xFF451A03),
+    val violet: Color = Color(0xFF8B5CF6),
+    val violetDim: Color = Color(0xFF2E1065),
     val inkWhite: Color = Color(0xFFF8FAFC),
-    val textPrimary: Color = Color(0xFFF1F5F9),
-    val textSecondary: Color = Color(0xFF94A3B8),
-    val textMuted: Color = Color(0xFF64748B)
+    val textPrimary: Color = Color(0xFFF8FAFC),
+    val textSecondary: Color = Color(0xFFCBD5E1),
+    val textMuted: Color = Color(0xFF94A3B8)
 ) {
+    fun spatialBackgroundBrush(): Brush = if (isDark) {
+        Brush.verticalGradient(listOf(Color(0xFF0F172A), Color(0xFF162033), Color(0xFF0F1D2B)))
+    } else {
+        Brush.verticalGradient(listOf(Color(0xFFF5F7F8), Color(0xFFEEF2F7), Color(0xFFF8FAFC)))
+    }
+
     fun trackAccent(track: QuantTrack): Color = when (track) {
         QuantTrack.TRACK_PY -> signalCyan
         QuantTrack.TRACK_MATH -> violet
@@ -65,14 +73,14 @@ data class StudioColorPalette(
     }
 
     fun trackPosterBrush(track: QuantTrack): Brush = when (track) {
-        QuantTrack.TRACK_PY -> Brush.linearGradient(listOf(Color(0xFF071A2C), Color(0xFF004C73), Color(0xFF0A131F)))
-        QuantTrack.TRACK_MATH -> Brush.linearGradient(listOf(Color(0xFF190E33), Color(0xFF3E1F78), Color(0xFF0A111D)))
-        QuantTrack.TRACK_ML -> Brush.linearGradient(listOf(Color(0xFF2B1A06), Color(0xFF6B3808), Color(0xFF120D18)))
-        QuantTrack.TRACK_QUANT -> Brush.linearGradient(listOf(Color(0xFF052417), Color(0xFF095237), Color(0xFF07131D)))
+        QuantTrack.TRACK_PY -> Brush.linearGradient(listOf(Color(0xFF0C4A6E), Color(0xFF0284C7), Color(0xFF0F172A)))
+        QuantTrack.TRACK_MATH -> Brush.linearGradient(listOf(Color(0xFF3B0764), Color(0xFF7C3AED), Color(0xFF0F172A)))
+        QuantTrack.TRACK_ML -> Brush.linearGradient(listOf(Color(0xFF78350F), Color(0xFFD97706), Color(0xFF1E1B4B)))
+        QuantTrack.TRACK_QUANT -> Brush.linearGradient(listOf(Color(0xFF064E3B), Color(0xFF059669), Color(0xFF0F172A)))
     }
 
     fun spenSwatches(): List<Color> = listOf(
-        inkWhite,
+        textPrimary,
         signalCyan,
         bidEmerald,
         askCrimson,
@@ -81,69 +89,113 @@ data class StudioColorPalette(
     )
 }
 
-val DefaultStudioColors = StudioColorPalette()
+val SpatialDarkStudioColors = StudioColorPalette(isDark = true)
 
-val LocalStudioColors = staticCompositionLocalOf { DefaultStudioColors }
-
-private val ApexColorScheme = darkColorScheme(
-    primary = DefaultStudioColors.signalCyan,
-    onPrimary = DefaultStudioColors.obsidian,
-    secondary = DefaultStudioColors.bidEmerald,
-    onSecondary = DefaultStudioColors.obsidian,
-    tertiary = DefaultStudioColors.amber,
-    background = DefaultStudioColors.obsidian,
-    onBackground = DefaultStudioColors.textPrimary,
-    surface = DefaultStudioColors.surface,
-    onSurface = DefaultStudioColors.textPrimary,
-    surfaceVariant = DefaultStudioColors.surfaceElevated,
-    onSurfaceVariant = DefaultStudioColors.textSecondary,
-    outline = DefaultStudioColors.border,
-    error = DefaultStudioColors.askCrimson
+val EditorialLightStudioColors = StudioColorPalette(
+    isDark = false,
+    obsidian = Color(0xFFF5F7F8),
+    obsidianDeep = Color(0xFFEEF2F6),
+    codeBackground = Color(0xFFE8EEF5),
+    surface = Color(0xFFFFFFFF),
+    surfaceElevated = Color(0xFFF1F5F9),
+    surfaceHighlight = Color(0xFFE2E8F0),
+    border = Color(0xFFCBD5E1),
+    bidEmerald = Color(0xFF059669),
+    bidEmeraldDim = Color(0xFFD1FAE5),
+    askCrimson = Color(0xFFE11D48),
+    askCrimsonDim = Color(0xFFFFE4E6),
+    signalCyan = Color(0xFF0284C7),
+    signalCyanDim = Color(0xFFE0F2FE),
+    amber = Color(0xFFD97706),
+    amberDim = Color(0xFFFEF3C7),
+    violet = Color(0xFF7C3AED),
+    violetDim = Color(0xFFEDE9FE),
+    inkWhite = Color(0xFFFFFFFF),
+    textPrimary = Color(0xFF0F172A),
+    textSecondary = Color(0xFF334155),
+    textMuted = Color(0xFF64748B)
 )
+
+val DefaultStudioColors = SpatialDarkStudioColors
+
+val LocalStudioColors = staticCompositionLocalOf { SpatialDarkStudioColors }
+
+private fun buildApexColorScheme(p: StudioColorPalette) = if (p.isDark) {
+    darkColorScheme(
+        primary = p.signalCyan,
+        onPrimary = p.obsidian,
+        secondary = p.bidEmerald,
+        onSecondary = p.obsidian,
+        tertiary = p.violet,
+        background = p.obsidian,
+        onBackground = p.textPrimary,
+        surface = p.surface,
+        onSurface = p.textPrimary,
+        surfaceVariant = p.surfaceElevated,
+        onSurfaceVariant = p.textSecondary,
+        outline = p.border,
+        error = p.askCrimson
+    )
+} else {
+    androidx.compose.material3.lightColorScheme(
+        primary = p.signalCyan,
+        onPrimary = p.inkWhite,
+        secondary = p.bidEmerald,
+        onSecondary = p.inkWhite,
+        tertiary = p.violet,
+        background = p.obsidian,
+        onBackground = p.textPrimary,
+        surface = p.surface,
+        onSurface = p.textPrimary,
+        surfaceVariant = p.surfaceElevated,
+        onSurfaceVariant = p.textSecondary,
+        outline = p.border,
+        error = p.askCrimson
+    )
+}
 
 val ApexTabularMono = TextStyle(
     fontFamily = FontFamily.Monospace,
     fontFeatureSettings = "tnum",
-    color = DefaultStudioColors.textPrimary,
     fontSize = 12.5.sp,
     lineHeight = 17.sp
 )
 
-val ApexTypography = Typography(
+private fun buildApexTypography(p: StudioColorPalette) = Typography(
     headlineSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
         fontSize = 20.sp,
         lineHeight = 25.sp,
-        color = DefaultStudioColors.textPrimary
+        color = p.textPrimary
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 15.sp,
         lineHeight = 20.sp,
-        color = DefaultStudioColors.textPrimary
+        color = p.textPrimary
     ),
     titleSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 13.5.sp,
         lineHeight = 18.sp,
-        color = DefaultStudioColors.textPrimary
+        color = p.textPrimary
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 13.5.sp,
         lineHeight = 19.sp,
-        color = DefaultStudioColors.textSecondary
+        color = p.textSecondary
     ),
     bodySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 11.5.sp,
         lineHeight = 16.sp,
-        color = DefaultStudioColors.textMuted
+        color = p.textMuted
     ),
     labelMedium = TextStyle(
         fontFamily = FontFamily.Monospace,
@@ -151,16 +203,20 @@ val ApexTypography = Typography(
         fontFeatureSettings = "tnum",
         fontSize = 11.5.sp,
         lineHeight = 15.sp,
-        color = DefaultStudioColors.textSecondary
+        color = p.textSecondary
     )
 )
 
 @Composable
-fun QuantApexTheme(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalStudioColors provides DefaultStudioColors) {
+fun QuantApexTheme(
+    darkTheme: Boolean = true,
+    content: @Composable () -> Unit
+) {
+    val palette = if (darkTheme) SpatialDarkStudioColors else EditorialLightStudioColors
+    CompositionLocalProvider(LocalStudioColors provides palette) {
         MaterialTheme(
-            colorScheme = ApexColorScheme,
-            typography = ApexTypography,
+            colorScheme = buildApexColorScheme(palette),
+            typography = buildApexTypography(palette),
             content = content
         )
     }

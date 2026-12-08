@@ -12,10 +12,14 @@ enum class QuantTrack(val title: String, val shortTag: String) {
 
 @Serializable
 enum class SimulatorKind(val title: String) {
-    SIM_LOB("L2 Limit Order Book"),
-    SIM_MICROGRAD("Micrograd Autograd DAG"),
-    SIM_CPYTHON_MEMORY("CPython 64-Bit Heap"),
-    SIM_KELLY("Kelly Monte Carlo")
+    SIM_VOL_SURFACE("3D Vol Surface"),
+    SIM_LOB("L2 Order Book"),
+    SIM_MICROGRAD("Micrograd DAG"),
+    SIM_EIGEN_3D("3D Eigen / SVD"),
+    SIM_STOCHASTIC_OU("Stochastic OU"),
+    SIM_CPYTHON_MEMORY("CPython Heap"),
+    SIM_KELLY("Kelly Monte Carlo"),
+    SIM_BAYES_MARKOV("Bayes / Markov")
 }
 
 @Serializable

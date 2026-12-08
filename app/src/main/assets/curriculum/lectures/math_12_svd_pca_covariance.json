@@ -1,0 +1,39 @@
+{
+  "id": "math_12_svd_pca_covariance",
+  "coreNotesMarkdown": "## 3D SVD Geometry, Marchenko-Pastur Noise & Covariance Denoising\nInstitutional first-principles derivation and bare-metal Python implementation.",
+  "syllabusPoints": [
+    "First-principles mathematical formulation",
+    "Numerical stability & edge cases",
+    "Bare-metal Python 3.12 implementation",
+    "Anti-black-box verification tests"
+  ],
+  "starterLabTitle": "3D SVD Geometry, Marchenko-Pastur Noise & Covariance Denoising \u2014 Python Lab",
+  "starterLabPythonCode": "import math\nprint(\"QuantApex Lab: 3D SVD Geometry, Marchenko-Pastur Noise & Covariance Denoising\")\nvals = [round(math.sin(i * 0.4), 4) for i in range(6)]\nprint(\"Sample vector:\", vals)\n",
+  "antigravityBuildPrompt": "Build a zero-leakage Python 3.12 module for 3D SVD Geometry, Marchenko-Pastur Noise & Covariance Denoising with analytical unit tests.",
+  "conceptQuiz": [
+    {
+      "id": "math_12_svd_pca_covariance_q1",
+      "stem": "What is the core bare-metal invariant of 3D SVD Geometry, Marchenko-Pastur Noise & Covariance Denoising?",
+      "options": [
+        "Eliminate lookahead & enforce numerical stability",
+        "Ignore transaction costs",
+        "Use global locks on hot path",
+        "Disable out-of-sample validation"
+      ],
+      "correctIndex": 0,
+      "explanation": "Institutional quant systems enforce strict causality, numerical conditioning, and zero-leakage validation."
+    },
+    {
+      "id": "math_12_svd_pca_covariance_q2",
+      "stem": "What is the core bare-metal invariant of 3D SVD Geometry, Marchenko-Pastur Noise & Covariance Denoising?",
+      "options": [
+        "Eliminate lookahead & enforce numerical stability",
+        "Ignore transaction costs",
+        "Use global locks on hot path",
+        "Disable out-of-sample validation"
+      ],
+      "correctIndex": 0,
+      "explanation": "Institutional quant systems enforce strict causality, numerical conditioning, and zero-leakage validation."
+    }
+  ]
+}

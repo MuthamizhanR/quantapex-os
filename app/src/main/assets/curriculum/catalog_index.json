@@ -7,7 +7,12 @@
     "institution": "Harvard University (CS50P)",
     "instructor": "David J. Malan",
     "youtubeId": "JP7ITIXGpHk",
-    "tags": ["CS50P", "Types", "IEEE-754", "Floats"],
+    "tags": [
+      "CS50P",
+      "Types",
+      "IEEE-754",
+      "Floats"
+    ],
     "linkedSimulator": "SIM_CPYTHON_MEMORY",
     "summary": "Core Python execution semantics, dynamic typing overhead, and why IEEE-754 binary floating-point fails naive decimal tick arithmetic."
   },
@@ -19,7 +24,12 @@
     "institution": "Harvard University (CS50P)",
     "instructor": "David J. Malan",
     "youtubeId": "e4fwY9ZsxPw",
-    "tags": ["CS50P", "OOP", "__slots__", "Memory"],
+    "tags": [
+      "CS50P",
+      "OOP",
+      "__slots__",
+      "Memory"
+    ],
     "linkedSimulator": "SIM_CPYTHON_MEMORY",
     "summary": "Designing deterministic domain objects for market ticks and orders while eliminating per-instance hash-table __dict__ bloat via __slots__."
   },
@@ -31,7 +41,12 @@
     "institution": "Harvard University (CS50P)",
     "instructor": "David J. Malan",
     "youtubeId": "nLRL_NcnK-4",
-    "tags": ["CS50P", "Pytest", "Exceptions", "I/O"],
+    "tags": [
+      "CS50P",
+      "Pytest",
+      "Exceptions",
+      "I/O"
+    ],
     "linkedSimulator": "SIM_CPYTHON_MEMORY",
     "summary": "End-to-end Python engineering discipline: invariants, deterministic unit testing, file streaming, and zero-leak exception handling."
   },
@@ -43,7 +58,12 @@
     "institution": "CPython Internals / University of Rochester",
     "instructor": "Philip Guo",
     "youtubeId": "LhadeL7_EIU",
-    "tags": ["CPython", "ceval.c", "AST", "Compiler"],
+    "tags": [
+      "CPython",
+      "ceval.c",
+      "AST",
+      "Compiler"
+    ],
     "linkedSimulator": "SIM_CPYTHON_MEMORY",
     "summary": "Walking inside CPython's C source tree: lexer -> AST -> bytecode compiler -> Python/ceval.c giant switch-case evaluation loop."
   },
@@ -55,7 +75,12 @@
     "institution": "CPython Internals / University of Rochester",
     "instructor": "Philip Guo",
     "youtubeId": "HVUTjQzESeo",
-    "tags": ["Bytecode", "dis", "Stack VM", "Opcodes"],
+    "tags": [
+      "Bytecode",
+      "dis",
+      "Stack VM",
+      "Opcodes"
+    ],
     "linkedSimulator": "SIM_CPYTHON_MEMORY",
     "summary": "Dissecting LOAD_FAST, BINARY_OP, and stack-frame dispatch overhead using Python's dis module to eliminate hot-loop bottlenecks."
   },
@@ -67,7 +92,12 @@
     "institution": "PyCon / QuantEcon Foundations",
     "instructor": "Jake VanderPlas",
     "youtubeId": "EEUXKG97YRw",
-    "tags": ["NumPy", "Strides", "SIMD", "Broadcasting"],
+    "tags": [
+      "NumPy",
+      "Strides",
+      "SIMD",
+      "Broadcasting"
+    ],
     "linkedSimulator": "SIM_CPYTHON_MEMORY",
     "summary": "Replacing boxed PyFloatObject pointer chasing with contiguous C-order float64 buffers, stride tricks, and ufunc vectorization."
   },
@@ -79,7 +109,12 @@
     "institution": "SciPy / QuantEcon High-Performance Computing",
     "instructor": "Gil Forsyth & Lorena Barba",
     "youtubeId": "1AwG0T4gaO0",
-    "tags": ["Numba", "LLVM", "ARM64", "Zero-Allocation"],
+    "tags": [
+      "Numba",
+      "LLVM",
+      "ARM64",
+      "Zero-Allocation"
+    ],
     "linkedSimulator": "SIM_CPYTHON_MEMORY",
     "summary": "When vectorization fails on path-dependent order-book & backtest loops: lowering Python AST directly to SIMD native instructions via @njit."
   },
@@ -91,7 +126,12 @@
     "institution": "MIT OpenCourseWare (6.006)",
     "instructor": "Srini Devadas",
     "youtubeId": "HtSuA80QTyo",
-    "tags": ["MIT 6.006", "Complexity", "Latency", "Data Structures"],
+    "tags": [
+      "MIT 6.006",
+      "Complexity",
+      "Latency",
+      "Data Structures"
+    ],
     "linkedSimulator": "SIM_LOB",
     "summary": "Worst-case vs amortized latency bounds in real-time tick ingestion pipelines where tail latency loses queue priority."
   },
@@ -103,7 +143,12 @@
     "institution": "MIT OpenCourseWare (6.006)",
     "instructor": "Srini Devadas",
     "youtubeId": "B7hVxCmfPtM",
-    "tags": ["MIT 6.006", "Heaps", "Order Book", "O(1) Best Bid"],
+    "tags": [
+      "MIT 6.006",
+      "Heaps",
+      "Order Book",
+      "O(1) Best Bid"
+    ],
     "linkedSimulator": "SIM_LOB",
     "summary": "Array-backed min/max binary heaps delivering O(1) best-bid/best-ask lookup and O(log M) price-level insertion without pointer overhead."
   },
@@ -115,7 +160,12 @@
     "institution": "MIT OpenCourseWare (6.006)",
     "instructor": "Erik Demaine",
     "youtubeId": "FNeL18KsWPc",
-    "tags": ["MIT 6.006", "AVL Trees", "Limit Order Book", "Matching"],
+    "tags": [
+      "MIT 6.006",
+      "AVL Trees",
+      "Limit Order Book",
+      "Matching"
+    ],
     "linkedSimulator": "SIM_LOB",
     "summary": "Maintaining sorted limit-price ladders and cumulative volume range queries in deterministic O(log M) worst-case time."
   },
@@ -127,7 +177,12 @@
     "institution": "MIT OpenCourseWare (6.006)",
     "instructor": "Erik Demaine",
     "youtubeId": "OQ5jsbhAv_M",
-    "tags": ["MIT 6.006", "Dynamic Programming", "Bellman", "Execution"],
+    "tags": [
+      "MIT 6.006",
+      "Dynamic Programming",
+      "Bellman",
+      "Execution"
+    ],
     "linkedSimulator": "SIM_KELLY",
     "summary": "Backward induction and memoized Bellman equations underpinning Almgren-Chriss optimal execution slicing and optimal stopping."
   },
@@ -139,7 +194,12 @@
     "institution": "3Blue1Brown",
     "instructor": "Grant Sanderson",
     "youtubeId": "fNk_zzaMoSs",
-    "tags": ["3Blue1Brown", "Vectors", "Portfolios", "Basis"],
+    "tags": [
+      "3Blue1Brown",
+      "Vectors",
+      "Portfolios",
+      "Basis"
+    ],
     "linkedSimulator": "SIM_MICROGRAD",
     "summary": "Geometric intuition for asset return vectors, portfolio weight dot products, and orthogonal factor risk bases."
   },
@@ -151,7 +211,12 @@
     "institution": "3Blue1Brown",
     "instructor": "Grant Sanderson",
     "youtubeId": "kYB8IZa5AuE",
-    "tags": ["3Blue1Brown", "Matrices", "Covariance", "Operators"],
+    "tags": [
+      "3Blue1Brown",
+      "Matrices",
+      "Covariance",
+      "Operators"
+    ],
     "linkedSimulator": "SIM_MICROGRAD",
     "summary": "Viewing covariance and factor-loading matrices as geometric linear operators stretching independent noise into correlated asset moves."
   },
@@ -163,7 +228,12 @@
     "institution": "3Blue1Brown",
     "instructor": "Grant Sanderson",
     "youtubeId": "PFDu9oVAE-g",
-    "tags": ["3Blue1Brown", "Eigenvalues", "PCA", "StatArb"],
+    "tags": [
+      "3Blue1Brown",
+      "Eigenvalues",
+      "PCA",
+      "StatArb"
+    ],
     "linkedSimulator": "SIM_MICROGRAD",
     "summary": "Decomposing empirical return correlation matrices into market beta (top eigenvector) and mean-reverting residual eigenportfolios."
   },
@@ -175,7 +245,12 @@
     "institution": "3Blue1Brown",
     "instructor": "Grant Sanderson",
     "youtubeId": "WUvTyaaNkzM",
-    "tags": ["3Blue1Brown", "Calculus", "Chain Rule", "Gradients"],
+    "tags": [
+      "3Blue1Brown",
+      "Calculus",
+      "Chain Rule",
+      "Gradients"
+    ],
     "linkedSimulator": "SIM_MICROGRAD",
     "summary": "First-principles local linearity connecting backpropagation partial derivatives and Taylor-expansion option Delta/Gamma sensitivities."
   },
@@ -187,7 +262,12 @@
     "institution": "MIT OpenCourseWare (18.06)",
     "instructor": "Gilbert Strang",
     "youtubeId": "ZK3O402wf1c",
-    "tags": ["MIT 18.06", "Strang", "Column Space", "Hedging"],
+    "tags": [
+      "MIT 18.06",
+      "Strang",
+      "Column Space",
+      "Hedging"
+    ],
     "linkedSimulator": "SIM_MICROGRAD",
     "summary": "Row picture vs column picture of Ax = b: replicating target payoff vectors via linear combinations of tradable instruments."
   },
@@ -199,7 +279,12 @@
     "institution": "MIT OpenCourseWare (18.06)",
     "instructor": "Gilbert Strang",
     "youtubeId": "Y_Ac6KiQ1t0",
-    "tags": ["MIT 18.06", "Projections", "OLS", "Neutralization"],
+    "tags": [
+      "MIT 18.06",
+      "Projections",
+      "OLS",
+      "Neutralization"
+    ],
     "linkedSimulator": "SIM_MICROGRAD",
     "summary": "Deriving normal equations A^T A x_hat = A^T b and projection matrix P to strip beta exposure and isolate pure orthogonal alpha."
   },
@@ -211,7 +296,12 @@
     "institution": "MIT OpenCourseWare (18.06)",
     "instructor": "Gilbert Strang",
     "youtubeId": "vF7eyJ2g3kU",
-    "tags": ["MIT 18.06", "Positive Definite", "Cholesky", "Markowitz"],
+    "tags": [
+      "MIT 18.06",
+      "Positive Definite",
+      "Cholesky",
+      "Markowitz"
+    ],
     "linkedSimulator": "SIM_KELLY",
     "summary": "Why w^T Sigma w > 0 guarantees convex Markowitz optimization, and how near-zero eigenvalues destabilize unshrunk sample covariances."
   },
@@ -223,7 +313,12 @@
     "institution": "MIT OpenCourseWare (18.06)",
     "instructor": "Gilbert Strang",
     "youtubeId": "Nx0lRBaXoz4",
-    "tags": ["MIT 18.06", "SVD", "PCA", "Denoising"],
+    "tags": [
+      "MIT 18.06",
+      "SVD",
+      "PCA",
+      "Denoising"
+    ],
     "linkedSimulator": "SIM_MICROGRAD",
     "summary": "Factoring any return matrix R = U Sigma V^T for stable pseudo-inverses, low-rank factor extraction, and random-matrix noise clipping."
   },
@@ -235,7 +330,12 @@
     "institution": "MIT OpenCourseWare (6.041SC / 18.05)",
     "instructor": "John Tsitsiklis",
     "youtubeId": "j9WZyLZCBzs",
-    "tags": ["MIT 6.041SC", "Probability", "Tail Risk", "Measures"],
+    "tags": [
+      "MIT 6.041SC",
+      "Probability",
+      "Tail Risk",
+      "Measures"
+    ],
     "linkedSimulator": "SIM_KELLY",
     "summary": "Rigorous sigma-algebra probability foundations and why financial return kurtosis violates naive Gaussian standard-deviation assumptions."
   },
@@ -247,7 +347,12 @@
     "institution": "MIT OpenCourseWare (6.041SC / 18.05)",
     "instructor": "John Tsitsiklis",
     "youtubeId": "K8SkCh-n4rw",
-    "tags": ["MIT 6.041SC", "Bayes", "Adverse Selection", "Jane Street"],
+    "tags": [
+      "MIT 6.041SC",
+      "Bayes",
+      "Adverse Selection",
+      "Jane Street"
+    ],
     "linkedSimulator": "SIM_LOB",
     "summary": "Sequential Bayesian odds updating used by market makers to update true asset value posteriors when aggressive sweeps hit resting quotes."
   },
@@ -259,7 +364,12 @@
     "institution": "MIT OpenCourseWare (6.041SC)",
     "instructor": "John Tsitsiklis",
     "youtubeId": "IkbkEtOOC1Y",
-    "tags": ["MIT 6.041SC", "Markov Chains", "Regimes", "Queue Dynamics"],
+    "tags": [
+      "MIT 6.041SC",
+      "Markov Chains",
+      "Regimes",
+      "Queue Dynamics"
+    ],
     "linkedSimulator": "SIM_LOB",
     "summary": "Ergodic stationary distributions pi = pi P, first-passage hitting probabilities, and Birth-Death Markov models of LOB bid/ask queues."
   },
@@ -271,7 +381,12 @@
     "institution": "Andrej Karpathy (Zero to Hero)",
     "instructor": "Andrej Karpathy",
     "youtubeId": "VMj-3S1tku0",
-    "tags": ["Karpathy", "Micrograd", "Autograd", "DAG"],
+    "tags": [
+      "Karpathy",
+      "Micrograd",
+      "Autograd",
+      "DAG"
+    ],
     "linkedSimulator": "SIM_MICROGRAD",
     "summary": "Implementing a complete dynamic computational graph and topological reverse-mode backpropagation engine in pure Python without PyTorch."
   },
@@ -283,7 +398,12 @@
     "institution": "Andrej Karpathy (Zero to Hero)",
     "instructor": "Andrej Karpathy",
     "youtubeId": "PaCmpygFfXo",
-    "tags": ["Karpathy", "Cross-Entropy", "MLE", "Logits"],
+    "tags": [
+      "Karpathy",
+      "Cross-Entropy",
+      "MLE",
+      "Logits"
+    ],
     "linkedSimulator": "SIM_MICROGRAD",
     "summary": "Connecting count-based Markov transition tables to differentiable log-linear neural logits trained via Negative Log-Likelihood."
   },
@@ -295,7 +415,12 @@
     "institution": "Andrej Karpathy (Zero to Hero)",
     "instructor": "Andrej Karpathy",
     "youtubeId": "TCH_1BHY58I",
-    "tags": ["Karpathy", "MLP", "Embeddings", "Validation"],
+    "tags": [
+      "Karpathy",
+      "MLP",
+      "Embeddings",
+      "Validation"
+    ],
     "linkedSimulator": "SIM_MICROGRAD",
     "summary": "Dense feature representations, mini-batch gradient variance, learning-rate range sweeps, and strict train/val/test split hygiene."
   },
@@ -307,7 +432,12 @@
     "institution": "Andrej Karpathy (Zero to Hero)",
     "instructor": "Andrej Karpathy",
     "youtubeId": "P6sfmUTpUmc",
-    "tags": ["Karpathy", "Kaiming Init", "Dead Neurons", "Diagnostics"],
+    "tags": [
+      "Karpathy",
+      "Kaiming Init",
+      "Dead Neurons",
+      "Diagnostics"
+    ],
     "linkedSimulator": "SIM_MICROGRAD",
     "summary": "Diagnosing saturated tanh/dead ReLU layers, gradient-to-weight update ratios, and why cross-sample BatchNorm can leak temporal state."
   },
@@ -319,7 +449,12 @@
     "institution": "Andrej Karpathy (Zero to Hero)",
     "instructor": "Andrej Karpathy",
     "youtubeId": "q8SA3rM6ckI",
-    "tags": ["Karpathy", "Jacobians", "Matrix Calculus", "Backprop"],
+    "tags": [
+      "Karpathy",
+      "Jacobians",
+      "Matrix Calculus",
+      "Backprop"
+    ],
     "linkedSimulator": "SIM_MICROGRAD",
     "summary": "Deriving exact analytical vector-Jacobian products through fused cross-entropy, broadcasting, and normalization layers by hand."
   },
@@ -331,7 +466,12 @@
     "institution": "Andrej Karpathy (Zero to Hero)",
     "instructor": "Andrej Karpathy",
     "youtubeId": "t3YJ5hKiMQ0",
-    "tags": ["Karpathy", "WaveNet", "Causal Conv", "Time Series"],
+    "tags": [
+      "Karpathy",
+      "WaveNet",
+      "Causal Conv",
+      "Time Series"
+    ],
     "linkedSimulator": "SIM_MICROGRAD",
     "summary": "Hierarchical dilated causal receptive fields capturing multi-horizon order-flow microstructure without future-bar lookahead leakage."
   },
@@ -343,7 +483,12 @@
     "institution": "Andrej Karpathy (Zero to Hero)",
     "instructor": "Andrej Karpathy",
     "youtubeId": "kCc8FmEb1nY",
-    "tags": ["Karpathy", "Transformers", "Causal Mask", "Attention"],
+    "tags": [
+      "Karpathy",
+      "Transformers",
+      "Causal Mask",
+      "Attention"
+    ],
     "linkedSimulator": "SIM_MICROGRAD",
     "summary": "Coding scaled dot-product QKV attention, lower-triangular causal masking (-inf future mask), LayerNorm, and residual highways."
   },
@@ -355,7 +500,12 @@
     "institution": "Andrej Karpathy (Zero to Hero)",
     "instructor": "Andrej Karpathy",
     "youtubeId": "zduSFxRajkE",
-    "tags": ["Karpathy", "Tokenization", "Event Streams", "BPE"],
+    "tags": [
+      "Karpathy",
+      "Tokenization",
+      "Event Streams",
+      "BPE"
+    ],
     "linkedSimulator": "SIM_LOB",
     "summary": "Quantizing continuous Level-3 ITCH order-book events (Add/Cancel/Execute, price-delta, size bucket) into discrete sequence vocabularies."
   },
@@ -367,7 +517,12 @@
     "institution": "Bloomberg ML EDU",
     "instructor": "David Rosenberg",
     "youtubeId": "gYpoJMlgyXA",
-    "tags": ["Bloomberg", "Ridge/Lasso", "Huber Loss", "Regularization"],
+    "tags": [
+      "Bloomberg",
+      "Ridge/Lasso",
+      "Huber Loss",
+      "Regularization"
+    ],
     "linkedSimulator": "SIM_MICROGRAD",
     "summary": "Graduate statistical learning theory for noisy low-SNR financial alpha signals: L1/L2 shrinkage and outlier-robust Huber objectives."
   },
@@ -379,7 +534,12 @@
     "institution": "Stanford University (CS229)",
     "instructor": "Andrew Ng",
     "youtubeId": "jGwO_UgTS7I",
-    "tags": ["Stanford CS229", "GLM", "Gradient Descent", "Overfitting"],
+    "tags": [
+      "Stanford CS229",
+      "GLM",
+      "Gradient Descent",
+      "Overfitting"
+    ],
     "linkedSimulator": "SIM_MICROGRAD",
     "summary": "Probabilistic interpretation of least squares, logistic classification for directional tick moves, and Purged Embargoed Time-Series CV."
   },
@@ -391,7 +551,12 @@
     "institution": "fast.ai / MIT 6.S191",
     "instructor": "Jeremy Howard & Alexander Amini",
     "youtubeId": "8SF_h3xF3cE",
-    "tags": ["fast.ai", "OneCycleLR", "Sequence Models", "Training"],
+    "tags": [
+      "fast.ai",
+      "OneCycleLR",
+      "Sequence Models",
+      "Training"
+    ],
     "linkedSimulator": "SIM_MICROGRAD",
     "summary": "End-to-end model debugging, AdamW decoupled weight decay, learning-rate warmup, and baseline-first feature engineering."
   },
@@ -403,7 +568,12 @@
     "institution": "MIT OpenCourseWare (18.S096)",
     "instructor": "Jake Xia & Peter Kempthorne",
     "youtubeId": "wvXDB9dMdEo",
-    "tags": ["MIT 18.S096", "Microstructure", "Bid-Ask", "Liquidity"],
+    "tags": [
+      "MIT 18.S096",
+      "Microstructure",
+      "Bid-Ask",
+      "Liquidity"
+    ],
     "linkedSimulator": "SIM_LOB",
     "summary": "Institutional overview of liquidity provision vs liquidity taking, bid-ask bounce, adverse selection, and market-making economics."
   },
@@ -415,7 +585,12 @@
     "institution": "MIT OpenCourseWare (18.S096)",
     "instructor": "Peter Kempthorne",
     "youtubeId": "uBeM1FUk4Ps",
-    "tags": ["MIT 18.S096", "ARMA", "Stationarity", "Autocorrelation"],
+    "tags": [
+      "MIT 18.S096",
+      "ARMA",
+      "Stationarity",
+      "Autocorrelation"
+    ],
     "linkedSimulator": "SIM_KELLY",
     "summary": "Unit roots vs stationary spreads, ACF/PACF diagnostics, Ljung-Box tests, and Ornstein-Uhlenbeck mean-reversion half-life estimation."
   },
@@ -427,7 +602,12 @@
     "institution": "MIT OpenCourseWare (18.S096)",
     "instructor": "Choongbum Lee",
     "youtubeId": "cDlbEQz1PQk",
-    "tags": ["MIT 18.S096", "GARCH", "Volatility", "Risk Scaling"],
+    "tags": [
+      "MIT 18.S096",
+      "GARCH",
+      "Volatility",
+      "Risk Scaling"
+    ],
     "linkedSimulator": "SIM_KELLY",
     "summary": "Modeling conditional heteroskedasticity sigma_t^2 for dynamic volatility-targeted position sizing and quote-width expansion."
   },
@@ -439,7 +619,12 @@
     "institution": "MIT OpenCourseWare (18.S096)",
     "instructor": "Peter Kempthorne",
     "youtubeId": "ywl3pq6yc54",
-    "tags": ["MIT 18.S096", "Markowitz", "Sharpe", "Kelly"],
+    "tags": [
+      "MIT 18.S096",
+      "Markowitz",
+      "Sharpe",
+      "Kelly"
+    ],
     "linkedSimulator": "SIM_KELLY",
     "summary": "Constrained quadratic portfolio construction, Sharpe ratio maximization, and multi-asset fractional Kelly leverage bounds."
   },
@@ -451,7 +636,12 @@
     "institution": "MIT OpenCourseWare (18.S096)",
     "instructor": "Peter Kempthorne",
     "youtubeId": "ro07evEWbCE",
-    "tags": ["MIT 18.S096", "Factor Models", "Alpha", "StatArb"],
+    "tags": [
+      "MIT 18.S096",
+      "Factor Models",
+      "Alpha",
+      "StatArb"
+    ],
     "linkedSimulator": "SIM_KELLY",
     "summary": "Cross-sectional and statistical factor decomposition r = B f + epsilon to hedge systemic market/sector risk and trade pure idiosyncratic residuals."
   },
@@ -463,7 +653,12 @@
     "institution": "MIT OpenCourseWare (18.S096)",
     "instructor": "Peter Kempthorne",
     "youtubeId": "8TJQhQ2GZ0Y",
-    "tags": ["MIT 18.S096", "Turnover", "Slippage", "Information Ratio"],
+    "tags": [
+      "MIT 18.S096",
+      "Turnover",
+      "Slippage",
+      "Information Ratio"
+    ],
     "linkedSimulator": "SIM_KELLY",
     "summary": "Grinold-Kahn Fundamental Law (IR = IC * sqrt(Breadth)), alpha decay vs transaction cost drag, and capacity constraints."
   },
@@ -475,7 +670,12 @@
     "institution": "MIT OpenCourseWare (18.S096)",
     "instructor": "Choongbum Lee",
     "youtubeId": "Z5yRMMVUC5w",
-    "tags": ["MIT 18.S096", "Ito Calculus", "dW^2 = dt", "GBM"],
+    "tags": [
+      "MIT 18.S096",
+      "Ito Calculus",
+      "dW^2 = dt",
+      "GBM"
+    ],
     "linkedSimulator": "SIM_KELLY",
     "summary": "Why (dW_t)^2 = dt creates the -0.5 * sigma^2 volatility drag term in geometric Brownian motion and continuous-time Kelly compounding."
   },
@@ -487,7 +687,12 @@
     "institution": "MIT OpenCourseWare (18.S096)",
     "instructor": "Choongbum Lee",
     "youtubeId": "qdbkvD4N-us",
-    "tags": ["MIT 18.S096", "SDE", "Ornstein-Uhlenbeck", "Market Making"],
+    "tags": [
+      "MIT 18.S096",
+      "SDE",
+      "Ornstein-Uhlenbeck",
+      "Market Making"
+    ],
     "linkedSimulator": "SIM_LOB",
     "summary": "Solving Ornstein-Uhlenbeck mean-reverting SDEs and continuous-time inventory-skewed market-making reservation prices."
   },
@@ -499,7 +704,12 @@
     "institution": "Jane Street Engineering",
     "instructor": "Yaron Minsky",
     "youtubeId": "b1e4t2k2KJY",
-    "tags": ["Jane Street", "Matching Engine", "State Machine", "LOB"],
+    "tags": [
+      "Jane Street",
+      "Matching Engine",
+      "State Machine",
+      "LOB"
+    ],
     "linkedSimulator": "SIM_LOB",
     "summary": "Deterministic single-threaded matching state machines, multicast sequenced event logs, and replayable price-time priority order books."
   },
@@ -511,7 +721,12 @@
     "institution": "Jane Street Engineering",
     "instructor": "Yaron Minsky",
     "youtubeId": "G6a5G5i4gQU",
-    "tags": ["Jane Street", "Incremental", "DAG", "Low Latency"],
+    "tags": [
+      "Jane Street",
+      "Incremental",
+      "DAG",
+      "Low Latency"
+    ],
     "linkedSimulator": "SIM_LOB",
     "summary": "Self-adjusting computation graphs updating pricing trees and alpha signals in O(changed nodes) per tick rather than full recomputation."
   },
@@ -523,8 +738,109 @@
     "institution": "Jane Street / QuantConnect LEAN",
     "instructor": "Yaron Minsky & LEAN Core",
     "youtubeId": "z8SI7WBtlcA",
-    "tags": ["Jane Street", "QuantConnect LEAN", "Execution", "Backtesting"],
+    "tags": [
+      "Jane Street",
+      "QuantConnect LEAN",
+      "Execution",
+      "Backtesting"
+    ],
     "linkedSimulator": "SIM_LOB",
     "summary": "Making illegal trading states unrepresentable: unified backtest-to-live event pipelines, fill/slippage models, and kill-switch risk guards."
+  },
+  {
+    "id": "quant_12_vol_surface_greeks",
+    "track": "TRACK_QUANT",
+    "orderIndex": 45,
+    "title": "3D Volatility Surfaces, Dupire Local Vol & Greeks Hedging",
+    "institution": "MIT 18.S096 / QuantLib",
+    "instructor": "Institutional Quant Faculty",
+    "youtubeId": "9Z9xX3wX6qU",
+    "tags": [
+      "QUANT",
+      "3D-Visualizer",
+      "QuantApex"
+    ],
+    "linkedSimulator": "SIM_VOL_SURFACE",
+    "summary": "Expanded syllabus module paired directly with SIM_VOL_SURFACE interactive visualizer."
+  },
+  {
+    "id": "math_12_svd_pca_covariance",
+    "track": "TRACK_MATH",
+    "orderIndex": 46,
+    "title": "3D SVD Geometry, Marchenko-Pastur Noise & Covariance Denoising",
+    "institution": "MIT 18.06 / 3Blue1Brown",
+    "instructor": "Institutional Quant Faculty",
+    "youtubeId": "PFDu9oVAE-g",
+    "tags": [
+      "MATH",
+      "3D-Visualizer",
+      "QuantApex"
+    ],
+    "linkedSimulator": "SIM_EIGEN_3D",
+    "summary": "Expanded syllabus module paired directly with SIM_EIGEN_3D interactive visualizer."
+  },
+  {
+    "id": "quant_13_ou_statarb_coint",
+    "track": "TRACK_QUANT",
+    "orderIndex": 47,
+    "title": "Ornstein-Uhlenbeck Mean Reversion, Half-Life & Cointegration",
+    "institution": "MIT 18.S096 / Ernest Chan",
+    "instructor": "Institutional Quant Faculty",
+    "youtubeId": "k9Q2yG8x7K4",
+    "tags": [
+      "QUANT",
+      "3D-Visualizer",
+      "QuantApex"
+    ],
+    "linkedSimulator": "SIM_STOCHASTIC_OU",
+    "summary": "Expanded syllabus module paired directly with SIM_STOCHASTIC_OU interactive visualizer."
+  },
+  {
+    "id": "math_13_markov_bayesian_hmm",
+    "track": "TRACK_MATH",
+    "orderIndex": 48,
+    "title": "Markov Chains, Stationary Eigenvectors & Hidden Regime Filtering",
+    "institution": "MIT 6.041SC",
+    "instructor": "Institutional Quant Faculty",
+    "youtubeId": "i3AkTO9HLXo",
+    "tags": [
+      "MATH",
+      "3D-Visualizer",
+      "QuantApex"
+    ],
+    "linkedSimulator": "SIM_BAYES_MARKOV",
+    "summary": "Expanded syllabus module paired directly with SIM_BAYES_MARKOV interactive visualizer."
+  },
+  {
+    "id": "ml_12_transformers_timeseries",
+    "track": "TRACK_ML",
+    "orderIndex": 49,
+    "title": "Causal Self-Attention Masks, Leakage Prevention & Financial Sequences",
+    "institution": "Andrej Karpathy / Stanford",
+    "instructor": "Institutional Quant Faculty",
+    "youtubeId": "kCc8FmEb1nY",
+    "tags": [
+      "ML",
+      "3D-Visualizer",
+      "QuantApex"
+    ],
+    "linkedSimulator": "SIM_MICROGRAD",
+    "summary": "Expanded syllabus module paired directly with SIM_MICROGRAD interactive visualizer."
+  },
+  {
+    "id": "py_12_simd_ringbuffer_zeroalloc",
+    "track": "TRACK_PY",
+    "orderIndex": 50,
+    "title": "Zero-Allocation Ring Buffers, Struct Packing & ARM64 NEON Vectorization",
+    "institution": "Jane Street / CPython Internals",
+    "instructor": "Institutional Quant Faculty",
+    "youtubeId": "L3LMbpZIKhQ",
+    "tags": [
+      "PY",
+      "3D-Visualizer",
+      "QuantApex"
+    ],
+    "linkedSimulator": "SIM_CPYTHON_MEMORY",
+    "summary": "Expanded syllabus module paired directly with SIM_CPYTHON_MEMORY interactive visualizer."
   }
 ]

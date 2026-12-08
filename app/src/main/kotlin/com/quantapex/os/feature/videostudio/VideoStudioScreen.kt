@@ -146,76 +146,131 @@ fun VideoStudioScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.obsidian)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .background(palette.spatialBackgroundBrush())
+            .padding(horizontal = if (isExpandedTablet) 14.dp else 10.dp, vertical = 8.dp)
     ) {
-        // Compact Institutional Top Command Bar (Single Row on Tablet)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "VIDEO STUDIO",
-                style = ApexTabularMono.copy(
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.textPrimary
-                )
-            )
-            ApexBadge(
-                text = "${catalog.size} OPEN",
-                accent = palette.bidEmerald
-            )
-
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                modifier = Modifier.width(if (isExpandedTablet) 240.dp else 160.dp),
-                singleLine = true,
-                placeholder = { Text("Search MIT, Karpathy, LOB...", fontSize = 11.5.sp) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = palette.textMuted) }
-            )
-
-            LazyRow(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+        if (isExpandedTablet) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                item {
-                    FilterChip(
-                        selected = selectedTrack == null,
-                        onClick = { selectedTrack = null },
-                        label = { Text("ALL (${catalog.size})", fontSize = 11.sp) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = palette.signalCyan.copy(alpha = 0.2f),
-                            selectedLabelColor = palette.signalCyan
-                        )
+                Text(
+                    text = "VIDEO STUDIO",
+                    style = ApexTabularMono.copy(
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.textPrimary
                     )
-                }
-                items(QuantTrack.entries) { track ->
-                    val count = catalog.count { it.track == track }
-                    val accent = palette.trackAccent(track)
-                    FilterChip(
-                        selected = selectedTrack == track,
-                        onClick = { selectedTrack = if (selectedTrack == track) null else track },
-                        label = { Text("${track.shortTag} ($count)", fontSize = 11.sp) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = accent.copy(alpha = 0.22f),
-                            selectedLabelColor = accent
+                )
+                ApexBadge(text = "${catalog.size} OPEN", accent = palette.bidEmerald)
+
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier.width(240.dp),
+                    singleLine = true,
+                    placeholder = { Text("Search MIT, Karpathy, LOB...", fontSize = 11.5.sp) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = palette.textMuted) }
+                )
+
+                LazyRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    item {
+                        FilterChip(
+                            selected = selectedTrack == null,
+                            onClick = { selectedTrack = null },
+                            label = { Text("ALL (${catalog.size})", fontSize = 11.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = palette.signalCyan.copy(alpha = 0.2f),
+                                selectedLabelColor = palette.signalCyan
+                            )
                         )
+                    }
+                    items(QuantTrack.entries) { track ->
+                        val count = catalog.count { it.track == track }
+                        val accent = palette.trackAccent(track)
+                        FilterChip(
+                            selected = selectedTrack == track,
+                            onClick = { selectedTrack = if (selectedTrack == track) null else track },
+                            label = { Text("${track.shortTag} ($count)", fontSize = 11.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = accent.copy(alpha = 0.22f),
+                                selectedLabelColor = accent
+                            )
+                        )
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = { showVaultGrid = !showVaultGrid },
+                    border = BorderStroke(1.dp, palette.signalCyan.copy(alpha = 0.6f)),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = if (showVaultGrid) "Player + Lab" else "Vault (${catalog.size})",
+                        style = ApexTabularMono.copy(color = palette.signalCyan, fontSize = 11.5.sp)
                     )
                 }
             }
-
-            OutlinedButton(
-                onClick = { showVaultGrid = !showVaultGrid },
-                border = BorderStroke(1.dp, palette.signalCyan.copy(alpha = 0.6f)),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = if (showVaultGrid) "Player + Lab" else "Vault (${catalog.size})",
-                    style = ApexTabularMono.copy(color = palette.signalCyan, fontSize = 11.5.sp)
-                )
+        } else {
+            // Mobile portrait: 2 spacious rows, zero horizontal cramping
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        placeholder = { Text("Search ${catalog.size} lectures...", fontSize = 12.sp) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = palette.textMuted) }
+                    )
+                    OutlinedButton(
+                        onClick = { showVaultGrid = !showVaultGrid },
+                        border = BorderStroke(1.dp, palette.signalCyan.copy(alpha = 0.6f)),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = if (showVaultGrid) "Player" else "Vault",
+                            style = ApexTabularMono.copy(color = palette.signalCyan, fontSize = 11.5.sp)
+                        )
+                    }
+                }
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    item {
+                        FilterChip(
+                            selected = selectedTrack == null,
+                            onClick = { selectedTrack = null },
+                            label = { Text("ALL (${catalog.size})", fontSize = 11.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = palette.signalCyan.copy(alpha = 0.2f),
+                                selectedLabelColor = palette.signalCyan
+                            )
+                        )
+                    }
+                    items(QuantTrack.entries) { track ->
+                        val count = catalog.count { it.track == track }
+                        val accent = palette.trackAccent(track)
+                        FilterChip(
+                            selected = selectedTrack == track,
+                            onClick = { selectedTrack = if (selectedTrack == track) null else track },
+                            label = { Text("${track.shortTag} ($count)", fontSize = 11.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = accent.copy(alpha = 0.22f),
+                                selectedLabelColor = accent
+                            )
+                        )
+                    }
+                }
             }
         }
 

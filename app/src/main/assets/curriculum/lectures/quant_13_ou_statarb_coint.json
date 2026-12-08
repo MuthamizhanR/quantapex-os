@@ -1,0 +1,39 @@
+{
+  "id": "quant_13_ou_statarb_coint",
+  "coreNotesMarkdown": "# Ornstein\u2011Uhlenbeck Mean Reversion, Half\u2011Life & Cointegration\n\n## Ornstein\u2011Uhlenbeck (OU) Process\nThe continuous\u2011time OU SDE:\n\ndX_t = \\theta(\\mu - X_t)\\,dt + \\sigma\\,dW_t\n\n* **\\theta > 0** \u2013 speed of mean reversion.\n* **\\mu** \u2013 long\u2011run mean.\n* **\\sigma** \u2013 volatility of the noise.\n\nDiscretised with step \\(\\Delta t\\):\n\nX_{k+1} = X_k + \\theta(\\mu - X_k)\\Delta t + \\sigma\\sqrt{\\Delta t}\\,\\epsilon_k,\\quad \\epsilon_k\\sim N(0,1)\n\n## Half\u2011Life\nThe expected time for the process to halve its deviation from the mean:\n\n\\text{Half\u2011life} = \\frac{\\ln 2}{\\theta}\n\nIn discrete steps: \\(\\frac{\\ln 2}{\\theta\\Delta t}\\).\n\n## Cointegration\nTwo (or more) non\u2011stationary price series \\(P_t, Q_t\\) are cointegrated if a linear combination\n\nS_t = P_t - \\beta Q_t\n\nis stationary. The spread \\(S_t\\) can be modelled as an OU process, providing a statistical arbitrage signal.\n\n* **Engle\u2011Granger** two\u2011step: OLS for \\(\\beta\\), then ADF test on residuals.\n* **Johansen** maximum\u2011likelihood: estimates multiple cointegrating vectors and tests rank.\n\n## Stat Arb Workflow\n1. Identify cointegrated pairs (Engle\u2011Granger / Johansen).\n2. Estimate OU parameters (\\(\\theta, \\mu, \\sigma\\)) on the spread.\n3. Compute half\u2011life to gauge holding period.\n4. Trade when spread deviates > \\(k\\sigma\\) from mean; exit at mean reversion or stop\u2011loss.\n\nKey references: *Ernest Chan \u2013 Algorithmic Trading*, *MIT 18.S096 Lecture 13*.",
+  "syllabusPoints": [
+    "Derive the discrete\u2011time OU update and simulate sample paths.",
+    "Calculate analytical half\u2011life and estimate it from simulated data.",
+    "Apply Engle\u2011Granger and Johansen tests to detect cointegration in equity pairs.",
+    "Build a mean\u2011reversion trading rule using OU\u2011based spread dynamics."
+  ],
+  "starterLabTitle": "OU Simulation & Half\u2011Life Estimation",
+  "starterLabPythonCode": "import math, random, statistics\n\ndef simulate_ou(theta, mu, sigma, dt, n):\n    x = mu\n    path = [x]\n    for _ in range(n):\n        x = x + theta * (mu - x) * dt + sigma * math.sqrt(dt) * random.gauss(0, 1)\n        path.append(x)\n    return path\n\ndef half_life(theta, dt):\n    return math.log(2) / (theta * dt) if theta > 0 else float('inf')\n\n# Example parameters\ntheta, mu, sigma, dt = 0.5, 0.0, 0.1, 1/252\npath = simulate_ou(theta, mu, sigma, dt, 1000)\nhl = half_life(theta, dt)\nprint(f'Half\u2011life (steps): {hl:.1f}')\nprint(f'Spread mean: {statistics.mean(path):.4f}, std: {statistics.stdev(path):.4f}')",
+  "antigravityBuildPrompt": "Extend the lab to estimate theta from real price data using maximum likelihood and test for cointegration with the Johansen procedure.",
+  "conceptQuiz": [
+    {
+      "id": "q1",
+      "stem": "What is the half\u2011life (in discrete steps) of an OU process with mean\u2011reversion speed \u03b8 (per unit time) and time step \u0394t?",
+      "options": [
+        "ln(2) / (\u03b8\u00b7\u0394t)",
+        "ln(2) * \u03b8 * \u0394t",
+        "1 / (\u03b8\u00b7\u0394t)",
+        "\u03b8\u00b7\u0394t / ln(2)"
+      ],
+      "correctIndex": 0,
+      "explanation": "The continuous half\u2011life is ln(2)/\u03b8. Dividing by the step size \u0394t converts it to number of steps: ln(2)/(\u03b8\u00b7\u0394t)."
+    },
+    {
+      "id": "q2",
+      "stem": "In a cointegration\u2011based statistical arbitrage strategy, which condition guarantees that the spread is mean\u2011reverting?",
+      "options": [
+        "The eigenvalues of the VAR are greater than 1.",
+        "The cointegration vector yields a stationary linear combination of the prices.",
+        "Both individual assets are stationary.",
+        "The correlation between the assets equals 1."
+      ],
+      "correctIndex": 1,
+      "explanation": "Cointegration means a specific linear combination (the spread) is stationary, which implies mean\u2011reversion. The other options describe non\u2011stationary or trivial cases."
+    }
+  ]
+}

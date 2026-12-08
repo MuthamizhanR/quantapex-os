@@ -1,0 +1,39 @@
+{
+  "id": "py_12_simd_ringbuffer_zeroalloc",
+  "coreNotesMarkdown": "## Zero-Allocation Ring Buffers, Struct Packing & ARM64 NEON Vectorization\nInstitutional first-principles derivation and bare-metal Python implementation.",
+  "syllabusPoints": [
+    "First-principles mathematical formulation",
+    "Numerical stability & edge cases",
+    "Bare-metal Python 3.12 implementation",
+    "Anti-black-box verification tests"
+  ],
+  "starterLabTitle": "Zero-Allocation Ring Buffers, Struct Packing & ARM64 NEON Vectorization \u2014 Python Lab",
+  "starterLabPythonCode": "import math\nprint(\"QuantApex Lab: Zero-Allocation Ring Buffers, Struct Packing & ARM64 NEON Vectorization\")\nvals = [round(math.sin(i * 0.4), 4) for i in range(6)]\nprint(\"Sample vector:\", vals)\n",
+  "antigravityBuildPrompt": "Build a zero-leakage Python 3.12 module for Zero-Allocation Ring Buffers, Struct Packing & ARM64 NEON Vectorization with analytical unit tests.",
+  "conceptQuiz": [
+    {
+      "id": "py_12_simd_ringbuffer_zeroalloc_q1",
+      "stem": "What is the core bare-metal invariant of Zero-Allocation Ring Buffers, Struct Packing & ARM64 NEON Vectorization?",
+      "options": [
+        "Eliminate lookahead & enforce numerical stability",
+        "Ignore transaction costs",
+        "Use global locks on hot path",
+        "Disable out-of-sample validation"
+      ],
+      "correctIndex": 0,
+      "explanation": "Institutional quant systems enforce strict causality, numerical conditioning, and zero-leakage validation."
+    },
+    {
+      "id": "py_12_simd_ringbuffer_zeroalloc_q2",
+      "stem": "What is the core bare-metal invariant of Zero-Allocation Ring Buffers, Struct Packing & ARM64 NEON Vectorization?",
+      "options": [
+        "Eliminate lookahead & enforce numerical stability",
+        "Ignore transaction costs",
+        "Use global locks on hot path",
+        "Disable out-of-sample validation"
+      ],
+      "correctIndex": 0,
+      "explanation": "Institutional quant systems enforce strict causality, numerical conditioning, and zero-leakage validation."
+    }
+  ]
+}

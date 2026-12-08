@@ -43,7 +43,16 @@ def verify_curriculum() -> None:
         fail(f"Expected >= 40 open-access lectures, found {len(catalog)}")
 
     valid_tracks = {"TRACK_PY", "TRACK_MATH", "TRACK_ML", "TRACK_QUANT"}
-    valid_sims = {"SIM_LOB", "SIM_MICROGRAD", "SIM_CPYTHON_MEMORY", "SIM_KELLY"}
+    valid_sims = {
+        "SIM_VOL_SURFACE",
+        "SIM_LOB",
+        "SIM_MICROGRAD",
+        "SIM_EIGEN_3D",
+        "SIM_STOCHASTIC_OU",
+        "SIM_CPYTHON_MEMORY",
+        "SIM_KELLY",
+        "SIM_BAYES_MARKOV",
+    }
 
     for item in catalog:
         lid = item["id"]
@@ -227,9 +236,25 @@ def verify_kotlin_sources_and_exclusions() -> None:
     )
 
 
+def verify_visual_math_bank() -> None:
+    bank_path = ASSETS_ROOT / "math_problems" / "visual_math_bank.json"
+    if not bank_path.exists():
+        fail("Missing assets/math_problems/visual_math_bank.json")
+    items = json.loads(bank_path.read_text(encoding="utf-8"))
+    if len(items) < 15:
+        fail(f"Expected >= 15 visual math problems, found {len(items)}")
+    for p in items:
+        opts = p.get("options", [])
+        ci = p.get("correctIndex", -1)
+        if len(opts) != 4 or not (0 <= ci < 4):
+            fail(f"Invalid options/correctIndex in visual math problem {p.get('id')}")
+    print(f"[OK] Verified {len(items)} interactive Visual Math Lab problems.")
+
+
 if __name__ == "__main__":
     verify_curriculum()
     verify_test_modules()
+    verify_visual_math_bank()
     verify_python_runtime()
     verify_gpu_pipeline_and_keystore()
     verify_kotlin_sources_and_exclusions()

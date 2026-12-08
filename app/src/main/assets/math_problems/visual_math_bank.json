@@ -1,0 +1,420 @@
+[
+  {
+    "id": "vm_lob_01",
+    "category": "MICROSTRUCTURE",
+    "title": "Queue-Weighted Microprice vs Midprice",
+    "visualType": "LOB_SNAPSHOT",
+    "visualParams": [
+      100.0,
+      100.02,
+      900.0,
+      100.0
+    ],
+    "visualCaption": "Top-of-book: Bid 00.00 (900 sh) vs Ask 00.02 (100 sh) \u2014 heavy buy pressure.",
+    "question": "Best Bid is 00.00 (900 sh) and Best Ask is 00.02 (100 sh). What is the volume-weighted Microprice (V_b\u00b7P_a + V_a\u00b7P_b)/(V_b + V_a)?",
+    "options": [
+      "00.002",
+      "00.010",
+      "00.015",
+      "00.018"
+    ],
+    "correctIndex": 3,
+    "derivation": "Microprice = (900 * 100.02 + 100 * 100.00) / 1000 = 100.00 + 0.9 * 0.02 = 00.018 (tilted sharply toward the thin Ask!)."
+  },
+  {
+    "id": "vm_kelly_01",
+    "category": "KELLY & ERGODICITY",
+    "title": "Concave Log-Growth Peak & Volatility Drag",
+    "visualType": "KELLY_CURVE",
+    "visualParams": [
+      0.55,
+      1.2,
+      0.2,
+      0.0
+    ],
+    "visualCaption": "Geometric growth g(f) = \u03bcf - 0.5\u00b7\u03c3\u00b2f\u00b2 peaks at f* = \u03bc/\u03c3\u00b2 and turns negative above 2f*.",
+    "question": "A strategy has excess drift \u03bc = 10% and volatility \u03c3 = 20%. At what leverage does geometric log-growth g(f) = \u03bcf - 0.5\u03c3\u00b2f\u00b2 drop back to ZERO?",
+    "options": [
+      "2.5x",
+      "3.5x",
+      "5.0x",
+      "7.5x"
+    ],
+    "correctIndex": 2,
+    "derivation": "Full Kelly f* = \u03bc/\u03c3\u00b2 = 0.10 / 0.04 = 2.5x. By symmetry of the parabola, g(f) = 0 at f = 0 and f = 2f* = 5.0x!"
+  },
+  {
+    "id": "vm_bayes_01",
+    "category": "BAYESIAN TOXICITY",
+    "title": "Glosten-Milgrom Adverse Selection Posterior",
+    "visualType": "PROBABILITY_TREE",
+    "visualParams": [
+      0.2,
+      0.8,
+      0.1,
+      0.0
+    ],
+    "visualCaption": "Two-level Bayesian flow tree: Informed (20%) vs Noise (80%) sweeping the Ask.",
+    "question": "20% of flow is Informed (sweeps Ask with prob 0.80); 80% is Noise (sweeps Ask with prob 0.10). Given an Ask sweep, what is P(Informed | Sweep)?",
+    "options": [
+      "44.4%",
+      "50.0%",
+      "66.7%",
+      "80.0%"
+    ],
+    "correctIndex": 2,
+    "derivation": "P(Inf|Sweep) = (0.20*0.80) / (0.20*0.80 + 0.80*0.10) = 0.16 / 0.24 = 66.7%."
+  },
+  {
+    "id": "vm_ou_01",
+    "category": "STAT-ARB & OU",
+    "title": "Ornstein-Uhlenbeck Mean-Reversion Half-Life",
+    "visualType": "OU_MEAN_REVERSION",
+    "visualParams": [
+      0.1386,
+      0.0,
+      0.3,
+      2.0
+    ],
+    "visualCaption": "Mean-reverting pair spread dX = -\u03b8X dt + \u03c3 dW with \u00b12\u03c3 entry/exit bands.",
+    "question": "An ETF pair spread follows dX_t = -\u03b8 X_t dt + \u03c3 dW_t with daily \u03b8 = 0.1386 (\u2248 ln(2)/5). What is its exact expected half-life?",
+    "options": [
+      "2.5 days",
+      "5.0 days",
+      "7.2 days",
+      "10.0 days"
+    ],
+    "correctIndex": 1,
+    "derivation": "Half-life t_{1/2} = ln(2) / \u03b8 = 0.6931 / 0.1386 = 5.0 trading days."
+  },
+  {
+    "id": "vm_markov_01",
+    "category": "STOCHASTIC REGIMES",
+    "title": "Two-State Volatility Regime Stationary Weight",
+    "visualType": "MARKOV_GRAPH",
+    "visualParams": [
+      0.9,
+      0.7,
+      0.1,
+      0.3
+    ],
+    "visualCaption": "Regime transition graph: Calm->Storm prob 0.10, Storm->Calm prob 0.30.",
+    "question": "A market switches Calm->Storm with prob 0.10/day and Storm->Calm with prob 0.30/day. What is the long-run stationary probability \u03c0(Storm)?",
+    "options": [
+      "15.0%",
+      "20.0%",
+      "25.0%",
+      "33.3%"
+    ],
+    "correctIndex": 2,
+    "derivation": "Detailed balance: \u03c0(Calm)*0.10 = \u03c0(Storm)*0.30 => \u03c0(Storm) = 0.10 / (0.10 + 0.30) = 0.25 (25.0%)."
+  },
+  {
+    "id": "vm_eigen_01",
+    "category": "LINEAR ALGEBRA",
+    "title": "Covariance Matrix Eigenvalues & PCA Variance",
+    "visualType": "EIGEN_TRANSFORM",
+    "visualParams": [
+      1.4,
+      0.6,
+      1.4,
+      0.0
+    ],
+    "visualCaption": "Symmetric 2x2 correlation-scaled matrix warping unit circle into principal axes.",
+    "question": "Two assets each have variance 1.0 and correlation \u03c1 = 0.60, so \u03a3 = [[1, 0.6], [0.6, 1]]. What fraction of total variance is explained by PC1?",
+    "options": [
+      "60.0%",
+      "70.0%",
+      "80.0%",
+      "85.0%"
+    ],
+    "correctIndex": 2,
+    "derivation": "Eigenvalues of [[1, \u03c1], [\u03c1, 1]] are \u03bb1 = 1 + \u03c1 = 1.6 and \u03bb2 = 1 - \u03c1 = 0.4. Total variance = tr(\u03a3) = 2.0. PC1 share = 1.6 / 2.0 = 80.0%."
+  },
+  {
+    "id": "vm_tail_01",
+    "category": "RISK & TAILS",
+    "title": "Gaussian 95% VaR vs Expected Shortfall",
+    "visualType": "NORMAL_TAIL",
+    "visualParams": [
+      -1.645,
+      0.05,
+      1.0,
+      0.0
+    ],
+    "visualCaption": "Standard Normal N(0,1) left tail shaded beyond z = -1.645 (\u03b1 = 5%).",
+    "question": "For a standard normal return R ~ N(0, 1), 95% VaR is 1.645. What is the exact 95% Expected Shortfall (CVaR = \u03c6(1.645)/0.05) where \u03c6(1.645) \u2248 0.1031?",
+    "options": [
+      "1.645",
+      "1.960",
+      "2.063",
+      "2.576"
+    ],
+    "correctIndex": 2,
+    "derivation": "For R ~ N(0,1), CVaR_\u03b1 = \u03c6(z_\u03b1) / \u03b1 = 0.10314 / 0.05 = 2.0627 \u2014 strictly larger than VaR and coherent (subadditive)."
+  },
+  {
+    "id": "vm_payoff_02",
+    "category": "OPTIONS PAYOFFS",
+    "title": "ATM Straddle Breakeven Wings",
+    "visualType": "PAYOFF_CURVE",
+    "visualParams": [
+      100.0,
+      100.0,
+      0.9,
+      10.0
+    ],
+    "visualCaption": "Long K=100 Straddle (Long Call + Long Put) costing 0.00 total premium.",
+    "question": "You buy an ATM K=100 Call (.50) and ATM K=100 Put (.50). At what expiry prices S_T does the straddle break even?",
+    "options": [
+      "5.50 and 05.50",
+      "0.00 and 10.00",
+      "4.50 and 04.50",
+      "8.00 and 12.00"
+    ],
+    "correctIndex": 1,
+    "derivation": "Total premium paid = .50 + .50 = 0.00. Payoff |S_T - 100| = 10 => S_T = 0.00 or 10.00."
+  },
+  {
+    "id": "vm_payoff_01",
+    "category": "OPTIONS PAYOFFS",
+    "title": "Bull Call Spread Max Profit & Breakeven",
+    "visualType": "PAYOFF_CURVE",
+    "visualParams": [
+      100.0,
+      115.0,
+      0.2,
+      5.0
+    ],
+    "visualCaption": "Long K=100 Call / Short K=115 Call entered for .00 net debit.",
+    "question": "You buy the K=100 Call and sell the K=115 Call for a net debit of .00. What are your exact Breakeven spot price and Maximum Profit at expiry?",
+    "options": [
+      "Breakeven 05, Max Profit 0",
+      "Breakeven 05, Max Profit 5",
+      "Breakeven 10, Max Profit 0",
+      "Breakeven 00, Max Profit 5"
+    ],
+    "correctIndex": 0,
+    "derivation": "Breakeven = K_low + Debit = 00 +  = 05. Max Spread Width = 5, so Max Profit = 5 -  = 0."
+  },
+  {
+    "id": "vm_vol_01",
+    "category": "VOLATILITY & GREEKS",
+    "title": "ATM Straddle Gamma-Theta Rent",
+    "visualType": "VOL_SMILE",
+    "visualParams": [
+      0.25,
+      -0.2,
+      0.45,
+      0.03
+    ],
+    "visualCaption": "Implied Volatility Skew \u03c3(K): downside puts carry higher IV than upside calls.",
+    "question": "An ATM option has Gamma \u0393 = 0.04 and daily Theta \u0398 = -/data/user/0/com.agy/files/usr/bin/bash.08 on a 00 stock. Under Black-Scholes Gamma-Theta breakeven (0.5\u00b7\u0393\u00b7\u0394S\u00b2 = |\u0398|), what 1-day move |\u0394S| breaks even?",
+    "options": [
+      ".00 (1.0%)",
+      ".41 (1.41%)",
+      ".00 (2.0%)",
+      ".83 (2.83%)"
+    ],
+    "correctIndex": 2,
+    "derivation": "0.5 * 0.04 * (\u0394S)^2 = 0.08 => 0.02 * (\u0394S)^2 = 0.08 => (\u0394S)^2 = 4 => |\u0394S| = .00 (2.0% daily move)."
+  },
+  {
+    "id": "opt_payoff_001",
+    "category": "OPTION PAYOFF STRUCTURES",
+    "title": "Hockey-Stick Payoffs: Bull Call Spread vs Straddle vs Iron Condor",
+    "visualType": "PAYOFF_CURVE",
+    "visualParams": [
+      80.0,
+      120.0,
+      -10.0,
+      20.0
+    ],
+    "visualCaption": "Expiration payoff profiles for S_T in [80,120]. Bull Call Spread: long 90 call, short 110 call, net debit 4. Straddle: long 100 call and long 100 put, net debit 12. Iron Condor: long 80 put, short 90 put, short 110 call, long 120 call, net credit 2.",
+    "question": "At expiration, if the stock price is exactly S_T = 105, which strategy has the highest net profit?",
+    "options": [
+      "Bull Call Spread",
+      "Straddle",
+      "Iron Condor",
+      "All three have equal net profit"
+    ],
+    "correctIndex": 0,
+    "derivation": "At S_T = 105:\n- Bull Call Spread (long 90 call, short 110 call, debit 4): gross payoff = max(105-90,0) - max(105-110,0) = 15 - 0 = 15; net profit = 15 - 4 = 11.\n- Straddle (long 100 call, long 100 put, debit 12): gross payoff = max(105-100,0) + max(100-105,0) = 5 + 0 = 5; net profit = 5 - 12 = -7.\n- Iron Condor (long 80 put, short 90 put, short 110 call, long 120 call, credit 2): since 90 < 105 < 110, all four legs expire worthless; gross payoff = 0; net profit = +2.\nComparing net profits: 11 > 2 > -7, so the Bull Call Spread is highest."
+  },
+  {
+    "id": "eigen_pca_001",
+    "category": "LINEAR ALGEBRA / PCA",
+    "title": "Covariance Matrix PCA and Eigenvalues",
+    "visualType": "EIGEN_TRANSFORM",
+    "visualParams": [
+      5.0,
+      2.0,
+      2.0,
+      5.0
+    ],
+    "visualCaption": "Eigen transformation of the 2x2 principal submatrix [[5,2],[2,5]] showing stretching along eigenvectors.",
+    "question": "Consider the 3x3 covariance matrix \u03a3 = [[5,2,0],[2,5,0],[0,0,2]]. Its eigenvalues are 7, 3, and 2. What proportion of total variance is explained by the first principal component?",
+    "options": [
+      "7/12",
+      "5/12",
+      "1/2",
+      "2/3"
+    ],
+    "correctIndex": 0,
+    "derivation": "The total variance is the trace of \u03a3 = 5+5+2 = 12. The 2x2 block [[5,2],[2,5]] has eigenvalues 7 and 3 (since 5\u00b12). The third eigenvalue is 2. The first principal component corresponds to the largest eigenvalue 7. The proportion of variance explained is 7/12."
+  },
+  {
+    "id": "ergodic_markov_001",
+    "category": "ERGODIC MARKOV CHAINS, S",
+    "title": "Stationary Distribution of a Three-State Regime-Switching Model",
+    "visualType": "MARKOV_GRAPH",
+    "visualParams": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+    ],
+    "visualCaption": "Transition diagram for a three-state ergodic Markov chain with regime-switching probabilities.",
+    "question": "Consider an ergodic Markov chain with three regimes {1,2,3} and transition matrix P = [[0.5, 0.3, 0.2], [0.2, 0.5, 0.3], [0.3, 0.2, 0.5]]. What is the stationary distribution \u03c0 = (\u03c01, \u03c02, \u03c03)?",
+    "options": [
+      "(1/3, 1/3, 1/3)",
+      "(0.4, 0.3, 0.3)",
+      "(0.3, 0.4, 0.3)",
+      "(0.25, 0.5, 0.25)"
+    ],
+    "correctIndex": 0,
+    "derivation": "The transition matrix P is doubly stochastic: each row and each column sums to 1. For any doubly stochastic matrix, the uniform distribution \u03c0 = (1/3, 1/3, 1/3) satisfies \u03c0P = \u03c0 and \u03a3\u03c0_i = 1. Solving \u03c0P = \u03c0 directly yields \u03c01 = \u03c02 = \u03c03 = 1/3."
+  },
+  {
+    "id": "ou_half_life_stat_arb_001",
+    "category": "STATISTICAL ARBITRAGE",
+    "title": "OU Half-Life and Z-Score Decay for Stat-Arb Entry/Exit",
+    "visualType": "OU_MEAN_REVERSION",
+    "visualParams": [
+      0.5,
+      0.0,
+      1.0,
+      2.0
+    ],
+    "visualCaption": "Ornstein-Uhlenbeck spread dX_t = 0.5(0 - X_t)dt + 1.0 dW_t with X_0 = 2.0. Stationary distribution N(0,1); half-life \u03c4 = ln(2)/0.5 = 2 ln 2. Entry at Z = +2.0, exit when expected Z decays to +0.5.",
+    "question": "The spread follows dX_t = 0.5(0 - X_t)dt + 1.0 dW_t, so Z_t = X_t under the stationary N(0,1) law. A stat-arb strategy enters at Z = +2.0 and exits when the expected Z-score has decayed to +0.5. How many half-lives elapse between entry and exit?",
+    "options": [
+      "1 half-life",
+      "2 half-lives",
+      "4 half-lives",
+      "ln(4) half-lives"
+    ],
+    "correctIndex": 1,
+    "derivation": "The conditional mean of an OU process is E[X_t|X_0] = \u03bc + (X_0 - \u03bc)e^{-\u03b8t}. With \u03bc=0, \u03b8=0.5, and stationary standard deviation \u03c3/sqrt(2\u03b8) = 1, the Z-score evolves in expectation as E[Z_t|Z_0=2] = 2e^{-0.5t}. Each half-life \u03c4 = ln(2)/\u03b8 multiplies the expected deviation by 1/2: after one half-life, E[Z] = 1; after two half-lives, E[Z] = 0.5. Equivalently, 2e^{-0.5t}=0.5 implies e^{-0.5t}=1/4, so t = 2ln(4), and t/\u03c4 = (2ln(4))/(2ln(2)) = 2."
+  },
+  {
+    "id": "bayesian_adverse_selection_001",
+    "category": "MARKET MICROSTRUCTURE",
+    "title": "Glosten-Milgrom Sequential Updating After a Buy Order",
+    "visualType": "PROBABILITY_TREE",
+    "visualParams": [
+      0.5,
+      0.2,
+      1.0,
+      0.5
+    ],
+    "visualCaption": "Probability tree for Glosten-Milgrom model: prior P(V=H)=0.5, informed probability \u03bc=0.2, informed traders buy with probability 1 when V=H, uninformed traders buy with probability 0.5.",
+    "question": "After observing a buy order in the first trading round, what is the market maker's posterior probability that the asset value is high?",
+    "options": [
+      "0.5",
+      "0.6",
+      "0.625",
+      "0.55"
+    ],
+    "correctIndex": 1,
+    "derivation": "Let V \u2208 {H, L} with prior P(H)=0.5. Trader is informed with probability \u03bc=0.2, else uninformed. Informed traders buy if V=H, sell if V=L. Uninformed traders buy/sell with equal probability 0.5. The probability of a buy order given V=H is P(buy|H) = \u03bc\u00b71 + (1-\u03bc)\u00b70.5 = 0.2 + 0.4 = 0.6. Given V=L, P(buy|L) = \u03bc\u00b70 + (1-\u03bc)\u00b70.5 = 0.4. By Bayes' rule, P(H|buy) = P(H)P(buy|H) / [P(H)P(buy|H) + P(L)P(buy|L)] = (0.5\u00d70.6) / (0.5\u00d70.6 + 0.5\u00d70.4) = 0.3 / 0.5 = 0.6."
+  },
+  {
+    "id": "kelly_half_kelly_001",
+    "category": "KELLY CRITERION",
+    "title": "Half-Kelly Geometric Growth with Volatility Drag",
+    "visualType": "KELLY_CURVE",
+    "visualParams": [
+      0.1,
+      0.2,
+      2.5,
+      0.5
+    ],
+    "visualCaption": "Kelly growth curve g(f)=f\u03bc-\u00bdf\u00b2\u03c3\u00b2 for \u03bc=10%, \u03c3=20%. Optimal f*=2.5, half-Kelly f=1.25 marked.",
+    "question": "What is the geometric growth rate (continuously compounded) at the half-Kelly fraction?",
+    "options": [
+      "9.375%",
+      "10.000%",
+      "12.500%",
+      "6.250%"
+    ],
+    "correctIndex": 0,
+    "derivation": "1. Optimal Kelly fraction: f* = \u03bc/\u03c3\u00b2 = 0.10 / 0.04 = 2.5.\n2. Maximum growth rate: g* = \u00bd \u03bc\u00b2/\u03c3\u00b2 = \u00bd \u00d7 0.01 / 0.04 = 0.125 (12.5%).\n3. Half-Kelly fraction: c = 0.5 \u2192 f = c f* = 1.25.\n4. Geometric growth rate at f: g(f) = f \u03bc - \u00bd f\u00b2 \u03c3\u00b2 = 1.25\u00d70.10 - \u00bd\u00d7(1.25)\u00b2\u00d70.04 = 0.125 - 0.5\u00d71.5625\u00d70.04 = 0.125 - 0.03125 = 0.09375 = 9.375%.\n   Equivalently, g(c) = g*(2c - c\u00b2) = 0.125\u00d7(1 - 0.25) = 0.09375.\n5. Volatility drag (arithmetic - geometric) = f \u03bc - g(f) = 0.125 - 0.09375 = 0.03125 (3.125%), confirming the concave drag."
+  },
+  {
+    "id": "PCPARITY_BOX_001",
+    "category": "PUT-CALL PARITY ARBITRAG",
+    "title": "Box Spread Arbitrage on Non-Dividend Stock",
+    "visualType": "PAYOFF_CURVE",
+    "visualParams": [
+      95.0,
+      105.0,
+      100.0,
+      0.05
+    ],
+    "visualCaption": "Payoff of box spread (long 95 call, short 95 put, short 105 call, long 105 put) at maturity: flat $10 for all stock prices.",
+    "question": "Given S0=100, r=5% cont., T=1yr, and option prices: C95=12, P95=3, C105=6, P105=9. Which action yields a risk-free arbitrage and what is the profit per box spread?",
+    "options": [
+      "Buy the box spread for $12; profit $2.62",
+      "Sell the box spread for $12; profit $2.62",
+      "Buy the box spread for $9.51; profit $0",
+      "Sell the box spread for $9.51; profit $0"
+    ],
+    "correctIndex": 1,
+    "derivation": "Put-call parity for each strike: C95 - P95 = 9, C105 - P105 = -3. Box spread value = (C95 - P95) - (C105 - P105) = 12. The box spread pays K2-K1 = 10 at maturity. Its fair present value = 10 * e^{-rT} = 10 * e^{-0.05} \u2248 9.5123. Since market price 12 > 9.5123, the box is overpriced. Arbitrage: sell box spread for 12, invest at risk-free rate. At maturity receive 12*e^{0.05} \u2248 12.6153, pay 10, net profit \u2248 2.6153 per box."
+  },
+  {
+    "id": "svd_mp_001",
+    "category": "RANDOM MATRIX THEORY",
+    "title": "SVD Low-Rank Denoising with Marchenko-Pastur Threshold",
+    "visualType": "EIGEN_TRANSFORM",
+    "visualParams": [
+      100.0,
+      200.0,
+      1.0,
+      5.0
+    ],
+    "visualCaption": "Singular value spectrum of X = S + N (m=100, n=200, rank(S)=5, \u03c3=1). The MP upper edge \u03bb+ = 10(\u221a2+1) separates signal from noise.",
+    "question": "A 100\u00d7200 data matrix X = S + N is observed, where S is a deterministic rank-5 matrix and N has i.i.d. N(0,1) entries. According to the Marchenko-Pastur law, the empirical singular values of N/\u221a200 converge to the quarter-circle law with support [1-\u221a\u03b3, 1+\u221a\u03b3] where \u03b3 = 100/200 = 0.5. What is the exact hard threshold \u03c4 on the singular values of X (i.e., keep singular values > \u03c4) that separates the low-rank signal from the noise bulk?",
+    "options": [
+      "10(\u221a2+1)",
+      "10(\u221a2-1)",
+      "20",
+      "10\u221a2"
+    ],
+    "correctIndex": 0,
+    "derivation": "The Marchenko-Pastur upper edge for eigenvalues of (1/n) N N^T is \u03bb+ = (1+\u221a\u03b3)^2. The singular values of N are \u221an times the square roots of these eigenvalues, so the maximum singular value of N is \u221an (1+\u221a\u03b3). With n=200, \u03b3=0.5, \u221an = 10\u221a2, \u221a\u03b3 = 1/\u221a2. Thus \u03c4 = 10\u221a2 (1 + 1/\u221a2) = 10\u221a2 + 10 = 10(\u221a2+1). This is the threshold above which singular values of X are attributed to the signal S."
+  },
+  {
+    "id": "coint_eg_spurious_001",
+    "category": "TIME SERIES ECONOMETRICS",
+    "title": "Engle-Granger Cointegration vs Spurious Regression",
+    "visualType": "OU_MEAN_REVERSION",
+    "visualParams": [
+      0.5,
+      0.0,
+      0.2,
+      1.0
+    ],
+    "visualCaption": "Residuals from Engle-Granger regression follow an OU process with \u03b8=0.5, \u03bc=0, \u03c3=0.2, u\u2080=1.0.",
+    "question": "Two I(1) series X_t and Y_t are regressed via OLS: Y_t = \u03b1 + \u03b2 X_t + u_t. The estimated \u03b2\u0302 = 1.5. The residuals u_t follow the OU process above. An ADF test on u_t yields a test statistic of -4.20 (5% critical value -3.37). Which statement is correct?",
+    "options": [
+      "The regression is spurious because both series are I(1).",
+      "The series are cointegrated with cointegrating vector (1, -1.5) because the residuals are stationary.",
+      "The series are not cointegrated because the OU process has non-zero mean reversion speed.",
+      "The Engle-Granger test is invalid because the residuals follow an OU process."
+    ],
+    "correctIndex": 1,
+    "derivation": "In the Engle-Granger two-step procedure, if the residuals from the cointegrating regression are stationary (I(0)), the series are cointegrated. The OU process with \u03b8=0.5 > 0 implies mean-reversion, hence stationarity. The ADF test statistic -4.20 < -3.37 rejects the unit root null at 5%, confirming stationarity. Therefore, X_t and Y_t are cointegrated with cointegrating vector (1, -\u03b2\u0302) = (1, -1.5). Option A is incorrect because cointegration can exist among I(1) series. Option C is incorrect because non-zero \u03b8 implies stationarity, not non-stationarity. Option D is incorrect; the Engle-Granger test is designed for such residuals."
+  }
+]

@@ -88,7 +88,7 @@ import kotlin.random.Random
 @Composable
 fun SimulatorsScreen(
     isExpandedTablet: Boolean,
-    initialSimulator: SimulatorKind = SimulatorKind.SIM_LOB,
+    initialSimulator: SimulatorKind = SimulatorKind.SIM_VOL_SURFACE,
     onOpenInPythonPlayground: (labKey: String) -> Unit
 ) {
     val palette = LocalStudioColors.current
@@ -98,9 +98,9 @@ fun SimulatorsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.obsidian)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .background(palette.spatialBackgroundBrush())
+            .padding(horizontal = if (isExpandedTablet) 14.dp else 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // Sleek single-line institutional header
         Row(
@@ -110,17 +110,17 @@ fun SimulatorsScreen(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "QUANT SIMULATORS",
+                    text = "3D & QUANT SIMS",
                     style = ApexTabularMono.copy(
-                        fontSize = 14.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.textPrimary
                     )
                 )
-                ApexBadge(text = "NATIVE 60FPS CANVAS", accent = palette.bidEmerald)
+                ApexBadge(text = "8 ENGINES", accent = palette.signalCyan)
             }
 
             OutlinedButton(
@@ -130,37 +130,67 @@ fun SimulatorsScreen(
                         SimulatorKind.SIM_MICROGRAD -> "micrograd"
                         SimulatorKind.SIM_CPYTHON_MEMORY -> "cpython_mem"
                         SimulatorKind.SIM_KELLY -> "kelly_statarb"
+                        else -> "lob_matching"
                     }
                     onOpenInPythonPlayground(labKey)
                 },
                 border = BorderStroke(1.dp, palette.signalCyan.copy(alpha = 0.55f)),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Text(
-                    "Open Python Kernel →",
-                    style = ApexTabularMono.copy(fontSize = 11.5.sp, color = palette.signalCyan)
+                    "Python Kernel →",
+                    style = ApexTabularMono.copy(fontSize = 11.sp, color = palette.signalCyan)
                 )
             }
         }
 
-        ApexSegmentedTabs(
-            labels = listOf("L2 Order Book", "Micrograd DAG", "CPython Heap", "Kelly Monte Carlo"),
-            selectedIndex = tabs.indexOf(selectedKind),
-            onSelect = { idx -> selectedKind = tabs[idx] },
-            accent = when (selectedKind) {
-                SimulatorKind.SIM_LOB -> palette.bidEmerald
-                SimulatorKind.SIM_MICROGRAD -> palette.violet
-                SimulatorKind.SIM_CPYTHON_MEMORY -> palette.signalCyan
-                SimulatorKind.SIM_KELLY -> palette.amber
+        // Mobile + Tablet Horizontal Scrollable Pill Bar for all 8 Simulators (zero cramping!)
+        androidx.compose.foundation.lazy.LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(tabs.size) { idx ->
+                val kind = tabs[idx]
+                val active = selectedKind == kind
+                val pillAccent = when (kind) {
+                    SimulatorKind.SIM_VOL_SURFACE -> palette.signalCyan
+                    SimulatorKind.SIM_LOB -> palette.bidEmerald
+                    SimulatorKind.SIM_MICROGRAD -> palette.violet
+                    SimulatorKind.SIM_EIGEN_3D -> palette.violet
+                    SimulatorKind.SIM_STOCHASTIC_OU -> palette.bidEmerald
+                    SimulatorKind.SIM_CPYTHON_MEMORY -> palette.signalCyan
+                    SimulatorKind.SIM_KELLY -> palette.amber
+                    SimulatorKind.SIM_BAYES_MARKOV -> palette.amber
+                }
+                Surface(
+                    onClick = { selectedKind = kind },
+                    color = if (active) pillAccent.copy(alpha = 0.18f) else palette.surface,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, if (active) pillAccent else palette.border)
+                ) {
+                    Text(
+                        text = kind.title,
+                        style = ApexTabularMono.copy(
+                            fontSize = 11.5.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            color = if (active) pillAccent else palette.textSecondary
+                        ),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
+                }
             }
-        )
+        }
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (selectedKind) {
+                SimulatorKind.SIM_VOL_SURFACE -> VolSurface3DWorkspace(isExpandedTablet)
                 SimulatorKind.SIM_LOB -> LobSimulatorWorkspace(isExpandedTablet)
                 SimulatorKind.SIM_MICROGRAD -> MicrogradSimulatorWorkspace(isExpandedTablet)
+                SimulatorKind.SIM_EIGEN_3D -> Eigen3DWorkspace(isExpandedTablet)
+                SimulatorKind.SIM_STOCHASTIC_OU -> StochasticOUWorkspace(isExpandedTablet)
                 SimulatorKind.SIM_CPYTHON_MEMORY -> CPythonMemoryWorkspace(isExpandedTablet)
                 SimulatorKind.SIM_KELLY -> KellySimulatorWorkspace(isExpandedTablet)
+                SimulatorKind.SIM_BAYES_MARKOV -> BayesianMarkovWorkspace(isExpandedTablet)
             }
         }
     }
