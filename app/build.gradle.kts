@@ -87,7 +87,7 @@ android {
 chaquopy {
     defaultConfig {
         version = "3.12"
-        buildPython("python3.12", "python3")
+        buildPython("python3")
         pip {
             install("numpy")
         }
