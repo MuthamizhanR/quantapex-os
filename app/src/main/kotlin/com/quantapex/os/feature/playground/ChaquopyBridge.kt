@@ -4,7 +4,10 @@ import android.content.Context
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
@@ -41,12 +44,16 @@ data class AstAuditResponse(
 
 /**
  * Thread-confined JNI bridge to native ARM64 CPython 3.12 + NumPy via Chaquopy.
+ * All execution and workspace cleanup tasks are serialized on a single daemon thread
+ * to prevent executor thread leaks and JNI race conditions.
  */
 object ChaquopyBridge {
     private val pythonDispatcher: CoroutineDispatcher =
         Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "QuantApex-CPython312").apply { isDaemon = true }
         }.asCoroutineDispatcher()
+
+    private val pythonScope = CoroutineScope(SupervisorJob() + pythonDispatcher)
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -115,7 +122,7 @@ object ChaquopyBridge {
 
     fun releaseWorkspaceAsync(appContext: Context) {
         if (!Python.isStarted()) return
-        Executors.newSingleThreadExecutor().execute {
+        pythonScope.launch {
             runCatching {
                 ensureStarted(appContext)
                 Python.getInstance().getModule("quantapex_runner").callAttr("reset_workspace")

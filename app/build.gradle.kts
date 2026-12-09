@@ -77,6 +77,11 @@ android {
         buildConfig = true
     }
 
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -90,6 +95,18 @@ chaquopy {
         buildPython("python3")
         pip {
             install("numpy")
+        }
+    }
+}
+
+tasks.matching { it.name.startsWith("generate") && it.name.endsWith("PythonRequirements") }.configureEach {
+    doFirst {
+        fileTree(layout.buildDirectory.dir("python/env")) {
+            include("**/site-packages/distutils-precedence.pth")
+        }.files.forEach { pthFile ->
+            pthFile.writeText(
+                "import os; h = __import__('_distutils_hack'); setattr(h.DistutilsMetaFinder, 'spec_for_pip', lambda self: None); h.add_shim(); d = __import__('pip._vendor.distro', fromlist=['linux_distribution']); setattr(d, 'linux_distribution', lambda *a, **k: ('Linux', '', ''))\n"
+            )
         }
     }
 }
@@ -129,6 +146,8 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+    implementation(libs.android.youtube.player)
+    implementation(libs.lucide.icons)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)

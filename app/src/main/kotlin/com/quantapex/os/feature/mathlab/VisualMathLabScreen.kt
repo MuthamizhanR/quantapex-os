@@ -53,10 +53,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.widget.Toast
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.testTag
+import com.composables.icons.lucide.ChevronLeft
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Pencil
+import com.composables.icons.lucide.Save
+import com.quantapex.os.core.database.QuantApexDao
+import com.quantapex.os.core.database.UserWorkspaceEditEntity
 import com.quantapex.os.core.designsystem.ApexBadge
 import com.quantapex.os.core.designsystem.ApexTabularMono
 import com.quantapex.os.core.designsystem.LocalStudioColors
+import com.quantapex.os.core.designsystem.Tactile3DButton
+import com.quantapex.os.core.designsystem.Tactile3DButtonStyle
+import com.quantapex.os.core.designsystem.Tactile3DChip
+import com.quantapex.os.core.designsystem.Tactile3DSurfaceCard
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -94,13 +112,18 @@ private suspend fun loadVisualMathBank(context: Context): List<VisualMathProblem
 }
 
 @Composable
-fun VisualMathLabScreen(isExpandedTablet: Boolean) {
+fun VisualMathLabScreen(
+    isExpandedTablet: Boolean,
+    dao: QuantApexDao
+) {
     val context = LocalContext.current
     val palette = LocalStudioColors.current
+    val scope = rememberCoroutineScope()
 
     var problems by remember { mutableStateOf<List<VisualMathProblem>>(emptyList()) }
     var selectedCategory by rememberSaveable { mutableStateOf("ALL") }
     var currentIndex by rememberSaveable { mutableIntStateOf(0) }
+    var isEditingDerivation by rememberSaveable { mutableStateOf(false) }
     val selectedAnswers = remember { mutableStateMapOf<String, Int>() }
 
     LaunchedEffect(Unit) {
@@ -119,13 +142,19 @@ fun VisualMathLabScreen(isExpandedTablet: Boolean) {
         problems.firstOrNull { it.id == id }?.correctIndex == ans
     }
 
+    val editId = "math_${activeProblem?.id ?: "default"}"
+    val savedMathEdit by dao.observeWorkspaceEdit(editId).collectAsState(initial = null)
+    var derivationDraft by rememberSaveable(activeProblem?.id, savedMathEdit?.contentOrJson) {
+        mutableStateOf(savedMathEdit?.contentOrJson ?: (activeProblem?.derivation ?: ""))
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = if (isExpandedTablet) 16.dp else 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Frosted Header
+        // Machined Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -138,16 +167,26 @@ fun VisualMathLabScreen(isExpandedTablet: Boolean) {
                 )
                 ApexBadge(text = "${problems.size} VISUALS", accent = palette.violet)
             }
-            ApexBadge(text = "SOLVED $solvedCount/${problems.size}", accent = palette.bidEmerald)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                ApexBadge(text = "SOLVED $solvedCount/${problems.size}", accent = palette.bidEmerald)
+                Tactile3DButton(
+                    text = if (isEditingDerivation) "Close Edit" else "Edit Proof",
+                    icon = Lucide.Pencil,
+                    accent = palette.amber,
+                    style = Tactile3DButtonStyle.SECONDARY,
+                    onClick = { isEditingDerivation = !isEditingDerivation },
+                    modifier = Modifier.testTag("math_edit_proof_button")
+                )
+            }
         }
 
-        // Frosted Category Capsule Pills
+        // Machined Category Keys
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             items(categories) { cat ->
-                com.quantapex.os.core.designsystem.GlassChip(
+                Tactile3DChip(
                     label = cat,
                     selected = selectedCategory == cat,
                     onClick = {
@@ -168,12 +207,13 @@ fun VisualMathLabScreen(isExpandedTablet: Boolean) {
 
         val chosen = selectedAnswers[activeProblem.id]
         val isAnswered = chosen != null
+        val displayDerivation = savedMathEdit?.contentOrJson ?: activeProblem.derivation
 
         val visualCard: @Composable (Modifier) -> Unit = { mod ->
-            com.quantapex.os.core.designsystem.FrostedGlassCard(
+            Tactile3DSurfaceCard(
                 modifier = mod,
-                cornerRadius = 22.dp,
-                accent = palette.signalCyan,
+                cornerRadius = 12.dp,
+                accentBorder = palette.signalCyan.copy(alpha = 0.45f),
                 contentPadding = 14.dp
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -205,10 +245,10 @@ fun VisualMathLabScreen(isExpandedTablet: Boolean) {
         }
 
         val questionCard: @Composable (Modifier) -> Unit = { mod ->
-            com.quantapex.os.core.designsystem.FrostedGlassCard(
+            Tactile3DSurfaceCard(
                 modifier = mod,
-                cornerRadius = 22.dp,
-                accent = palette.violet,
+                cornerRadius = 12.dp,
+                accentBorder = palette.violet.copy(alpha = 0.45f),
                 contentPadding = 14.dp
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -234,12 +274,12 @@ fun VisualMathLabScreen(isExpandedTablet: Boolean) {
                             val bgColor = when {
                                 isAnswered && isCorrect -> palette.bidEmerald.copy(alpha = 0.20f)
                                 isAnswered && isSelected && !isCorrect -> palette.askCrimson.copy(alpha = 0.20f)
-                                else -> palette.surfaceElevated.copy(alpha = 0.55f)
+                                else -> palette.surfaceElevated
                             }
                             Surface(
                                 onClick = { selectedAnswers[activeProblem.id] = idx },
                                 color = bgColor,
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 border = BorderStroke(if (isAnswered && (isCorrect || isSelected)) 1.5.dp else 1.dp, borderColor),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -261,11 +301,54 @@ fun VisualMathLabScreen(isExpandedTablet: Boolean) {
                         }
                     }
 
-                    if (isAnswered) {
+                    if (isEditingDerivation) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "EDIT DERIVATION & PERSONAL PROOF NOTES",
+                                style = ApexTabularMono.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = palette.amber)
+                            )
+                            OutlinedTextField(
+                                value = derivationDraft,
+                                onValueChange = { derivationDraft = it },
+                                minLines = 3,
+                                maxLines = 6,
+                                textStyle = ApexTabularMono.copy(fontSize = 11.5.sp, color = palette.inkWhite),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = palette.codeBackground,
+                                    unfocusedContainerColor = palette.codeBackground,
+                                    focusedBorderColor = palette.amber,
+                                    unfocusedBorderColor = palette.border
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Tactile3DButton(
+                                text = "Save Proof Note",
+                                icon = Lucide.Save,
+                                accent = palette.bidEmerald,
+                                style = Tactile3DButtonStyle.PRIMARY,
+                                onClick = {
+                                    scope.launch {
+                                        dao.upsertWorkspaceEdit(
+                                            UserWorkspaceEditEntity(
+                                                itemKey = editId,
+                                                sectionTag = "VISUAL_MATH",
+                                                title = activeProblem.title,
+                                                contentOrJson = derivationDraft.trim(),
+                                                updatedEpochMs = System.currentTimeMillis()
+                                            )
+                                        )
+                                        isEditingDerivation = false
+                                        Toast.makeText(context, "Saved derivation proof note", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                modifier = Modifier.testTag("math_save_proof_button")
+                            )
+                        }
+                    } else if (isAnswered || savedMathEdit != null) {
                         val correct = chosen == activeProblem.correctIndex
                         Surface(
                             color = (if (correct) palette.bidEmerald else palette.amber).copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.dp, (if (correct) palette.bidEmerald else palette.amber).copy(alpha = 0.55f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -279,7 +362,7 @@ fun VisualMathLabScreen(isExpandedTablet: Boolean) {
                                     )
                                 )
                                 Text(
-                                    text = activeProblem.derivation,
+                                    text = displayDerivation,
                                     style = androidx.compose.material3.MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary)
                                 )
                             }
@@ -288,20 +371,25 @@ fun VisualMathLabScreen(isExpandedTablet: Boolean) {
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        com.quantapex.os.core.designsystem.GlassPillButton(
-                            text = "← Previous",
+                        Tactile3DButton(
+                            text = "Previous",
+                            icon = Lucide.ChevronLeft,
                             onClick = { if (safeIndex > 0) currentIndex = safeIndex - 1 },
                             enabled = safeIndex > 0,
-                            accent = palette.textSecondary
+                            accent = palette.signalCyan,
+                            style = Tactile3DButtonStyle.SECONDARY,
+                            modifier = Modifier.weight(1f)
                         )
 
-                        com.quantapex.os.core.designsystem.GlassPillButton(
-                            text = "Next Visual →",
+                        Tactile3DButton(
+                            text = "Next Visual",
+                            icon = Lucide.ChevronRight,
                             onClick = { currentIndex = (safeIndex + 1) % max(1, filtered.size) },
                             accent = palette.signalCyan,
-                            filled = true
+                            style = Tactile3DButtonStyle.PRIMARY,
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }

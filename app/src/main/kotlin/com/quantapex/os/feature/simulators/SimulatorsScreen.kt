@@ -68,12 +68,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.widget.Toast
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Pencil
+import com.composables.icons.lucide.Save
+import com.composables.icons.lucide.Terminal
+import com.quantapex.os.core.database.QuantApexDao
+import com.quantapex.os.core.database.UserWorkspaceEditEntity
 import com.quantapex.os.core.designsystem.ApexBadge
 import com.quantapex.os.core.designsystem.ApexSegmentedTabs
 import com.quantapex.os.core.designsystem.ApexTabularMono
 import com.quantapex.os.core.designsystem.LocalStudioColors
+import com.quantapex.os.core.designsystem.Tactile3DButton
+import com.quantapex.os.core.designsystem.Tactile3DButtonStyle
+import com.quantapex.os.core.designsystem.Tactile3DChip
+import com.quantapex.os.core.designsystem.Tactile3DSurfaceCard
 import com.quantapex.os.core.model.SimulatorKind
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -89,43 +107,80 @@ import kotlin.random.Random
 fun SimulatorsScreen(
     isExpandedTablet: Boolean,
     initialSimulator: SimulatorKind = SimulatorKind.SIM_VOL_SURFACE,
+    dao: QuantApexDao,
     onOpenInPythonPlayground: (labKey: String) -> Unit
 ) {
+    val context = LocalContext.current
     val palette = LocalStudioColors.current
+    val scope = rememberCoroutineScope()
     var selectedKind by rememberSaveable(initialSimulator) { mutableStateOf(initialSimulator) }
+    var showScenarioEditor by rememberSaveable { mutableStateOf(false) }
     val tabs = SimulatorKind.entries
+
+    val editId = "sim_${selectedKind.name.lowercase()}"
+    val savedScenarioEdit by dao.observeWorkspaceEdit(editId).collectAsState(initial = null)
+    var scenarioTitleDraft by rememberSaveable(selectedKind, savedScenarioEdit?.title) {
+        mutableStateOf(savedScenarioEdit?.title ?: "${selectedKind.title} — Custom Desk Scenario")
+    }
+    var scenarioNotesDraft by rememberSaveable(selectedKind, savedScenarioEdit?.contentOrJson) {
+        mutableStateOf(
+            savedScenarioEdit?.contentOrJson
+                ?: "Target parameter regime & stress-test notes for ${selectedKind.title}."
+        )
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = if (isExpandedTablet) 14.dp else 10.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = if (isExpandedTablet) 18.dp else 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Frosted VisionOS Header
+        // Decluttered Machined Metal Engine Selector + Scenario Editor + Open Lab Key
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            androidx.compose.foundation.lazy.LazyRow(
+                modifier = Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = "3D SUPER-SIMS",
-                    style = ApexTabularMono.copy(
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.textPrimary
+                items(tabs.size) { idx ->
+                    val kind = tabs[idx]
+                    val active = selectedKind == kind
+                    val pillAccent = when (kind) {
+                        SimulatorKind.SIM_VOL_SURFACE -> palette.signalCyan
+                        SimulatorKind.SIM_LOB -> palette.bidEmerald
+                        SimulatorKind.SIM_MICROGRAD -> palette.violet
+                        SimulatorKind.SIM_EIGEN_3D -> palette.violet
+                        SimulatorKind.SIM_STOCHASTIC_OU -> palette.bidEmerald
+                        SimulatorKind.SIM_CPYTHON_MEMORY -> palette.signalCyan
+                        SimulatorKind.SIM_KELLY -> palette.amber
+                        SimulatorKind.SIM_BAYES_MARKOV -> palette.amber
+                    }
+                    Tactile3DChip(
+                        label = kind.title,
+                        selected = active,
+                        onClick = { selectedKind = kind },
+                        accent = pillAccent
                     )
-                )
-                ApexBadge(text = "8 ENGINES", accent = palette.signalCyan)
+                }
             }
 
-            com.quantapex.os.core.designsystem.GlassPillButton(
-                text = "Python Kernel",
-                icon = com.quantapex.os.core.designsystem.ApexVectors.PythonKernel,
+            Tactile3DButton(
+                text = if (showScenarioEditor) "Hide Note" else "Edit Scenario",
+                icon = Lucide.Pencil,
+                accent = palette.amber,
+                style = Tactile3DButtonStyle.SECONDARY,
+                onClick = { showScenarioEditor = !showScenarioEditor },
+                modifier = Modifier.testTag("sim_edit_scenario_button")
+            )
+
+            Tactile3DButton(
+                text = "Code",
+                icon = Lucide.Terminal,
                 accent = palette.signalCyan,
+                style = Tactile3DButtonStyle.SECONDARY,
                 onClick = {
                     val labKey = when (selectedKind) {
                         SimulatorKind.SIM_LOB -> "lob_matching"
@@ -139,38 +194,94 @@ fun SimulatorsScreen(
             )
         }
 
-        // Frosted Glass Capsule Selector for all 8 Simulators
-        androidx.compose.foundation.lazy.LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            items(tabs.size) { idx ->
-                val kind = tabs[idx]
-                val active = selectedKind == kind
-                val pillAccent = when (kind) {
-                    SimulatorKind.SIM_VOL_SURFACE -> palette.signalCyan
-                    SimulatorKind.SIM_LOB -> palette.bidEmerald
-                    SimulatorKind.SIM_MICROGRAD -> palette.violet
-                    SimulatorKind.SIM_EIGEN_3D -> palette.violet
-                    SimulatorKind.SIM_STOCHASTIC_OU -> palette.bidEmerald
-                    SimulatorKind.SIM_CPYTHON_MEMORY -> palette.signalCyan
-                    SimulatorKind.SIM_KELLY -> palette.amber
-                    SimulatorKind.SIM_BAYES_MARKOV -> palette.amber
+        if (showScenarioEditor) {
+            Tactile3DSurfaceCard(
+                cornerRadius = 10.dp,
+                contentPadding = 12.dp,
+                accentBorder = palette.amber.copy(alpha = 0.7f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = scenarioTitleDraft,
+                            onValueChange = { scenarioTitleDraft = it },
+                            singleLine = true,
+                            textStyle = ApexTabularMono.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = palette.codeBackground,
+                                unfocusedContainerColor = palette.codeBackground,
+                                focusedBorderColor = palette.amber,
+                                unfocusedBorderColor = palette.border
+                            ),
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
+                        Tactile3DButton(
+                            text = "Save Scenario",
+                            icon = Lucide.Save,
+                            accent = palette.bidEmerald,
+                            style = Tactile3DButtonStyle.PRIMARY,
+                            onClick = {
+                                scope.launch {
+                                    dao.upsertWorkspaceEdit(
+                                        UserWorkspaceEditEntity(
+                                            itemKey = editId,
+                                            sectionTag = "SIMULATORS",
+                                            title = scenarioTitleDraft.trim().ifBlank { selectedKind.title },
+                                            contentOrJson = scenarioNotesDraft.trim(),
+                                            updatedEpochMs = System.currentTimeMillis()
+                                        )
+                                    )
+                                    Toast.makeText(context, "Saved scenario notes for ${selectedKind.title}", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            modifier = Modifier.testTag("sim_save_scenario_button")
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = scenarioNotesDraft,
+                        onValueChange = { scenarioNotesDraft = it },
+                        minLines = 2,
+                        maxLines = 4,
+                        textStyle = ApexTabularMono.copy(fontSize = 11.5.sp, color = palette.inkWhite),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = palette.codeBackground,
+                            unfocusedContainerColor = palette.codeBackground,
+                            focusedBorderColor = palette.signalCyan,
+                            unfocusedBorderColor = palette.border
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
-                val pillIcon = when (kind) {
-                    SimulatorKind.SIM_VOL_SURFACE -> com.quantapex.os.core.designsystem.ApexVectors.VolSurface3D
-                    SimulatorKind.SIM_LOB -> com.quantapex.os.core.designsystem.ApexVectors.OrderBook
-                    SimulatorKind.SIM_MICROGRAD -> com.quantapex.os.core.designsystem.ApexVectors.NeuralDag
-                    SimulatorKind.SIM_EIGEN_3D -> com.quantapex.os.core.designsystem.ApexVectors.EigenCube
-                    else -> null
+            }
+        } else if (savedScenarioEdit != null) {
+            Surface(
+                color = palette.surfaceElevated,
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, palette.amber.copy(alpha = 0.55f)),
+                modifier = Modifier.fillMaxWidth().clickable { showScenarioEditor = true }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "★ ${savedScenarioEdit?.title}: ${savedScenarioEdit?.contentOrJson}",
+                        maxLines = 1,
+                        style = ApexTabularMono.copy(fontSize = 11.sp, color = palette.amber),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "EDIT",
+                        style = ApexTabularMono.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold, color = palette.signalCyan)
+                    )
                 }
-                com.quantapex.os.core.designsystem.GlassChip(
-                    label = kind.title,
-                    selected = active,
-                    onClick = { selectedKind = kind },
-                    accent = pillAccent,
-                    icon = pillIcon
-                )
             }
         }
 
@@ -221,26 +332,40 @@ private fun LobSimulatorWorkspace(isExpandedTablet: Boolean) {
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // KPI Strip
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            MetricTile("MID PRICE", String.format(Locale.US, "$%.3f", snap.midPrice), palette.textPrimary, Modifier.weight(1f))
-            MetricTile("MICROPRICE", String.format(Locale.US, "$%.4f", snap.microprice), palette.signalCyan, Modifier.weight(1f))
-            MetricTile("SPREAD", String.format(Locale.US, "%.2f bps", snap.spreadBps), palette.amber, Modifier.weight(1f))
-            MetricTile(
-                "CUM OFI",
-                String.format(Locale.US, "%+d", snap.cumulativeOfi),
-                if (snap.cumulativeOfi >= 0) palette.bidEmerald else palette.askCrimson,
-                Modifier.weight(1f)
-            )
-            if (isExpandedTablet) {
+        // KPI Strip (Responsive 2x2 on mobile, 5-col on tablet)
+        if (isExpandedTablet) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MetricTile("MID PRICE", String.format(Locale.US, "$%.3f", snap.midPrice), palette.textPrimary, Modifier.weight(1f))
+                MetricTile("MICROPRICE", String.format(Locale.US, "$%.4f", snap.microprice), palette.signalCyan, Modifier.weight(1f))
+                MetricTile("SPREAD", String.format(Locale.US, "%.2f bps", snap.spreadBps), palette.amber, Modifier.weight(1f))
+                MetricTile(
+                    "CUM OFI",
+                    String.format(Locale.US, "%+d", snap.cumulativeOfi),
+                    if (snap.cumulativeOfi >= 0) palette.bidEmerald else palette.askCrimson,
+                    Modifier.weight(1f)
+                )
                 MetricTile(
                     "QUEUE IMB",
                     String.format(Locale.US, "%+.2f", snap.queueImbalance),
                     if (snap.queueImbalance >= 0) palette.bidEmerald else palette.askCrimson,
                     Modifier.weight(0.9f)
+                )
+            }
+        } else {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricTile("MID PRICE", String.format(Locale.US, "$%.3f", snap.midPrice), palette.textPrimary, Modifier.weight(1f))
+                MetricTile("MICROPRICE", String.format(Locale.US, "$%.4f", snap.microprice), palette.signalCyan, Modifier.weight(1f))
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricTile("SPREAD", String.format(Locale.US, "%.2f bps", snap.spreadBps), palette.amber, Modifier.weight(1f))
+                MetricTile(
+                    "CUM OFI",
+                    String.format(Locale.US, "%+d", snap.cumulativeOfi),
+                    if (snap.cumulativeOfi >= 0) palette.bidEmerald else palette.askCrimson,
+                    Modifier.weight(1f)
                 )
             }
         }
@@ -593,62 +718,68 @@ private fun LobSimulatorWorkspace(isExpandedTablet: Boolean) {
                     )
 
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(
+                        Tactile3DButton(
+                            text = "MKT BUY",
+                            accent = palette.bidEmerald,
+                            style = Tactile3DButtonStyle.PRIMARY,
                             onClick = {
                                 engine.submitMarketOrder(true, orderSize.toInt())
                                 snap = engine.snapshot()
                                 lastActionNote = "Market BUY swept ${orderSize.toInt()} shares"
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = palette.bidEmerald, contentColor = palette.obsidian),
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(vertical = 8.dp)
-                        ) { Text("MKT BUY", fontWeight = FontWeight.Bold, fontSize = 11.5.sp) }
+                            modifier = Modifier.weight(1f)
+                        )
 
-                        Button(
+                        Tactile3DButton(
+                            text = "MKT SELL",
+                            accent = palette.askCrimson,
+                            style = Tactile3DButtonStyle.PRIMARY,
                             onClick = {
                                 engine.submitMarketOrder(false, orderSize.toInt())
                                 snap = engine.snapshot()
                                 lastActionNote = "Market SELL hit ${orderSize.toInt()} shares"
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = palette.askCrimson, contentColor = palette.inkWhite),
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(vertical = 8.dp)
-                        ) { Text("MKT SELL", fontWeight = FontWeight.Bold, fontSize = 11.5.sp) }
+                            modifier = Modifier.weight(1f)
+                        )
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
+                        Tactile3DButton(
+                            text = "LMT BID",
+                            accent = palette.bidEmerald,
+                            style = Tactile3DButtonStyle.SECONDARY,
                             onClick = {
                                 val px = snap.bestBidTicks + limitOffsetTicks.toLong()
                                 engine.submitLimitOrder(true, px, orderSize.toInt())
                                 snap = engine.snapshot()
                                 lastActionNote = "Limit BID ${orderSize.toInt()} @ $${String.format(Locale.US, "%.2f", px * 0.01)}"
                             },
-                            border = BorderStroke(1.dp, palette.bidEmerald.copy(alpha = 0.6f)),
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(vertical = 6.dp)
-                        ) { Text("LMT BID", fontSize = 11.sp, color = palette.bidEmerald) }
+                            modifier = Modifier.weight(1f)
+                        )
 
-                        OutlinedButton(
+                        Tactile3DButton(
+                            text = "LMT ASK",
+                            accent = palette.askCrimson,
+                            style = Tactile3DButtonStyle.SECONDARY,
                             onClick = {
                                 val px = snap.bestAskTicks + limitOffsetTicks.toLong()
                                 engine.submitLimitOrder(false, px, orderSize.toInt())
                                 snap = engine.snapshot()
                                 lastActionNote = "Limit ASK ${orderSize.toInt()} @ $${String.format(Locale.US, "%.2f", px * 0.01)}"
                             },
-                            border = BorderStroke(1.dp, palette.askCrimson.copy(alpha = 0.6f)),
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(vertical = 6.dp)
-                        ) { Text("LMT ASK", fontSize = 11.sp, color = palette.askCrimson) }
+                            modifier = Modifier.weight(1f)
+                        )
 
-                        OutlinedButton(
+                        Tactile3DButton(
+                            text = "RST",
+                            accent = palette.amber,
+                            style = Tactile3DButtonStyle.SECONDARY,
                             onClick = {
                                 engine.resetDefaultBook()
                                 snap = engine.snapshot()
                                 lastActionNote = "Order book reset to institutional baseline."
-                            },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-                        ) { Text("RST", fontSize = 11.sp, color = palette.textSecondary) }
+                            }
+                        )
                     }
 
                     Text("TIME & SALES TAPE", style = ApexTabularMono.copy(fontSize = 10.sp, color = palette.textMuted))
@@ -738,14 +869,8 @@ private fun MicrogradSimulatorWorkspace(isExpandedTablet: Boolean) {
         }
     }
 
-    // Animated reverse-gradient pulse (read strictly inside Canvas draw scope)
-    val pulseTransition = rememberInfiniteTransition(label = "backprop_pulse")
-    val pulsePhase by pulseTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart),
-        label = "pulse_t"
-    )
+    // Static zero-overhead reverse-gradient marker position along DAG edges
+    val pulsePhase = 0.45f
 
     val selectedNode = snap.nodes.firstOrNull { it.id == selectedNodeId } ?: snap.nodes.first()
     val nodeFormula = when (selectedNode.id) {
@@ -765,21 +890,42 @@ private fun MicrogradSimulatorWorkspace(isExpandedTablet: Boolean) {
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            MetricTile("PREDICTION ŷ", fmt4(snap.prediction), palette.signalCyan, Modifier.weight(1f))
-            MetricTile("TARGET y", fmt4(target), palette.textPrimary, Modifier.weight(1f))
-            MetricTile("MSE LOSS L", String.format(Locale.US, "%.5f", snap.loss), palette.amber, Modifier.weight(1f))
-            MetricTile(
-                "∂L/∂w1 , ∂L/∂w2",
-                String.format(
-                    Locale.US,
-                    "%+.3f , %+.3f",
-                    snap.nodes.first { it.id == "w1" }.grad,
-                    snap.nodes.first { it.id == "w2" }.grad
-                ),
-                palette.violet,
-                Modifier.weight(1.35f)
-            )
+        if (isExpandedTablet) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                MetricTile("PREDICTION ŷ", fmt4(snap.prediction), palette.signalCyan, Modifier.weight(1f))
+                MetricTile("TARGET y", fmt4(target), palette.textPrimary, Modifier.weight(1f))
+                MetricTile("MSE LOSS L", String.format(Locale.US, "%.5f", snap.loss), palette.amber, Modifier.weight(1f))
+                MetricTile(
+                    "∂L/∂w1 , ∂L/∂w2",
+                    String.format(
+                        Locale.US,
+                        "%+.3f , %+.3f",
+                        snap.nodes.first { it.id == "w1" }.grad,
+                        snap.nodes.first { it.id == "w2" }.grad
+                    ),
+                    palette.violet,
+                    Modifier.weight(1.35f)
+                )
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                MetricTile("PREDICTION ŷ", fmt4(snap.prediction), palette.signalCyan, Modifier.weight(1f))
+                MetricTile("TARGET y", fmt4(target), palette.textPrimary, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                MetricTile("MSE LOSS L", String.format(Locale.US, "%.5f", snap.loss), palette.amber, Modifier.weight(1f))
+                MetricTile(
+                    "∂L/∂w1 , ∂L/∂w2",
+                    String.format(
+                        Locale.US,
+                        "%+.3f , %+.3f",
+                        snap.nodes.first { it.id == "w1" }.grad,
+                        snap.nodes.first { it.id == "w2" }.grad
+                    ),
+                    palette.violet,
+                    Modifier.weight(1f)
+                )
+            }
         }
 
         // Interactive Labeled Computation DAG Canvas
@@ -1066,13 +1212,7 @@ private fun CPythonMemoryWorkspace(isExpandedTablet: Boolean) {
     val tickCount = 10.0.pow(log10Ticks.toDouble()).toLong()
     val snap = remember(tickCount) { CPythonMemoryModel.compute(tickCount) }
 
-    val simdTransition = rememberInfiniteTransition(label = "neon_simd_scan")
-    val simdScan by simdTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Restart),
-        label = "simd_x"
-    )
+    val simdScan = 0.25f
 
     fun fmtBytes(bytes: Long): String = when {
         bytes >= 1_048_576L -> String.format(Locale.US, "%.2f MB", bytes / 1_048_576.0)
@@ -1086,11 +1226,22 @@ private fun CPythonMemoryWorkspace(isExpandedTablet: Boolean) {
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            MetricTile("TICK COUNT N", String.format(Locale.US, "%,d", snap.tickCount), palette.textPrimary, Modifier.weight(1f))
-            MetricTile("PyList + PyFloat", fmtBytes(snap.pyListTotalBytes), palette.askCrimson, Modifier.weight(1.1f))
-            MetricTile("NumPy float64", fmtBytes(snap.numpyTotalBytes), palette.bidEmerald, Modifier.weight(1.1f))
-            MetricTile("COMPRESSION", String.format(Locale.US, "%.2fx smaller", snap.compressionRatio), palette.signalCyan, Modifier.weight(1f))
+        if (isExpandedTablet) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                MetricTile("TICK COUNT N", String.format(Locale.US, "%,d", snap.tickCount), palette.textPrimary, Modifier.weight(1f))
+                MetricTile("PyList + PyFloat", fmtBytes(snap.pyListTotalBytes), palette.askCrimson, Modifier.weight(1.1f))
+                MetricTile("NumPy float64", fmtBytes(snap.numpyTotalBytes), palette.bidEmerald, Modifier.weight(1.1f))
+                MetricTile("COMPRESSION", String.format(Locale.US, "%.2fx smaller", snap.compressionRatio), palette.signalCyan, Modifier.weight(1f))
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                MetricTile("TICK COUNT N", String.format(Locale.US, "%,d", snap.tickCount), palette.textPrimary, Modifier.weight(1f))
+                MetricTile("COMPRESSION", String.format(Locale.US, "%.2fx smaller", snap.compressionRatio), palette.signalCyan, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                MetricTile("PyList + PyFloat", fmtBytes(snap.pyListTotalBytes), palette.askCrimson, Modifier.weight(1f))
+                MetricTile("NumPy float64", fmtBytes(snap.numpyTotalBytes), palette.bidEmerald, Modifier.weight(1f))
+            }
         }
 
         Surface(

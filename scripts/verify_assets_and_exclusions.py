@@ -218,7 +218,7 @@ def verify_kotlin_sources_and_exclusions() -> None:
                 fail(f"Invalid regex literal in {rel}: {raw_pat} ({exc})")
 
     for rel, imp in internal_imports:
-        if imp.endswith(".*"):
+        if imp.endswith(".*") or imp in {"com.quantapex.os.R", "com.quantapex.os.BuildConfig"}:
             continue
         if imp not in declared_symbols:
             fail(f"Unresolved internal Kotlin import '{imp}' in {rel}")

@@ -37,9 +37,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.widget.Toast
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Pencil
+import com.composables.icons.lucide.Play
+import com.composables.icons.lucide.RefreshCw
+import com.composables.icons.lucide.Save
+import com.quantapex.os.core.database.QuantApexDao
+import com.quantapex.os.core.database.UserWorkspaceEditEntity
 import com.quantapex.os.core.designsystem.ApexBadge
 import com.quantapex.os.core.designsystem.ApexTabularMono
 import com.quantapex.os.core.designsystem.LocalStudioColors
+import com.quantapex.os.core.designsystem.Tactile3DButton
+import com.quantapex.os.core.designsystem.Tactile3DButtonStyle
+import com.quantapex.os.core.designsystem.Tactile3DSurfaceCard
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.random.Random
 
@@ -109,25 +127,104 @@ private val CURATED_ARENA_DRILLS = listOf(
 )
 
 @Composable
-fun JaneStreetArenaScreen(isExpandedTablet: Boolean) {
+fun JaneStreetArenaScreen(
+    isExpandedTablet: Boolean,
+    dao: QuantApexDao
+) {
+    val context = LocalContext.current
     val palette = LocalStudioColors.current
+    val scope = rememberCoroutineScope()
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
+    var showArenaNoteEditor by rememberSaveable { mutableStateOf(false) }
+
+    val editId = "arena_tab_$tabIndex"
+    val savedArenaNote by dao.observeWorkspaceEdit(editId).collectAsState(initial = null)
+    var arenaNoteDraft by rememberSaveable(tabIndex, savedArenaNote?.contentOrJson) {
+        mutableStateOf(
+            savedArenaNote?.contentOrJson
+                ?: if (tabIndex == 0) "Avellaneda-Stoikov rule: widen half-spread h when toxic flow > 35% and skew -0.015 per inventory lot."
+                else "Bayesian interview rule: convert prior probability to Prior Odds, multiply by Likelihood Ratio, then convert back."
+        )
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(
-            text = "JANE STREET EV & MARKET-MAKING ARENA",
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-        )
-        Text(
-            text = "Live Bid/Ask quoting under adverse selection + Bayesian updating, optionality & Winner's Curse drills",
-            style = MaterialTheme.typography.bodySmall
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "JANE STREET EV & MARKET-MAKING ARENA",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                )
+                Text(
+                    text = "Live Bid/Ask quoting under adverse selection + Bayesian updating & optionality drills",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            Tactile3DButton(
+                text = if (showArenaNoteEditor) "Hide Rule" else "Edit Rule",
+                icon = Lucide.Pencil,
+                accent = palette.amber,
+                style = Tactile3DButtonStyle.SECONDARY,
+                onClick = { showArenaNoteEditor = !showArenaNoteEditor },
+                modifier = Modifier.testTag("arena_edit_rule_button")
+            )
+        }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        if (showArenaNoteEditor) {
+            Tactile3DSurfaceCard(
+                cornerRadius = 10.dp,
+                contentPadding = 12.dp,
+                accentBorder = palette.amber.copy(alpha = 0.7f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = arenaNoteDraft,
+                        onValueChange = { arenaNoteDraft = it },
+                        minLines = 2,
+                        maxLines = 4,
+                        textStyle = ApexTabularMono.copy(fontSize = 11.5.sp, color = palette.inkWhite),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = palette.codeBackground,
+                            unfocusedContainerColor = palette.codeBackground,
+                            focusedBorderColor = palette.amber,
+                            unfocusedBorderColor = palette.border
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Tactile3DButton(
+                        text = "Save Desk Playbook Note",
+                        icon = Lucide.Save,
+                        accent = palette.bidEmerald,
+                        style = Tactile3DButtonStyle.PRIMARY,
+                        onClick = {
+                            scope.launch {
+                                dao.upsertWorkspaceEdit(
+                                    UserWorkspaceEditEntity(
+                                        itemKey = editId,
+                                        sectionTag = "JANE_STREET_ARENA",
+                                        title = if (tabIndex == 0) "Market-Making Desk Rule" else "Bayesian EV Playbook",
+                                        contentOrJson = arenaNoteDraft.trim(),
+                                        updatedEpochMs = System.currentTimeMillis()
+                                    )
+                                )
+                                showArenaNoteEditor = false
+                                Toast.makeText(context, "Saved Arena playbook rule", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.testTag("arena_save_rule_button")
+                    )
+                }
+            }
+        }
 
         TabRow(
             selectedTabIndex = tabIndex,
@@ -146,10 +243,8 @@ fun JaneStreetArenaScreen(isExpandedTablet: Boolean) {
             )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
         if (tabIndex == 0) {
-            MarketMakingDeskSim()
+            MarketMakingDeskSim(isExpandedTablet = isExpandedTablet)
         } else {
             BayesianAndEvDrillDeck()
         }
@@ -157,7 +252,7 @@ fun JaneStreetArenaScreen(isExpandedTablet: Boolean) {
 }
 
 @Composable
-private fun MarketMakingDeskSim() {
+private fun MarketMakingDeskSim(isExpandedTablet: Boolean) {
     val palette = LocalStudioColors.current
     var publicSignal by rememberSaveable { mutableDoubleStateOf(100.00) }
     var hiddenTrueValue by rememberSaveable { mutableDoubleStateOf(100.04) }
@@ -194,13 +289,11 @@ private fun MarketMakingDeskSim() {
             if (isInformed) {
                 when {
                     hiddenTrueValue > ask -> {
-                        // Informed lifts our cheap ask!
                         inventory -= 1
                         cash += ask
                         logs.add(0, "R$roundNum [TOXIC LIFT]: Informed bought your Ask @ ${fmt(ask)} (True V=${fmt(hiddenTrueValue)})")
                     }
                     hiddenTrueValue < bid -> {
-                        // Informed hits our rich bid!
                         inventory += 1
                         cash -= bid
                         logs.add(0, "R$roundNum [TOXIC HIT]: Informed sold to your Bid @ ${fmt(bid)} (True V=${fmt(hiddenTrueValue)})")
@@ -210,7 +303,6 @@ private fun MarketMakingDeskSim() {
                     }
                 }
             } else {
-                // Noise trader crosses spread with probability decreasing in half-spread
                 val fillProb = (0.85f - halfSpread * 3.0f).coerceIn(0.10f, 0.85f)
                 if (rng.nextFloat() < fillProb) {
                     if (rng.nextBoolean()) {
@@ -236,21 +328,42 @@ private fun MarketMakingDeskSim() {
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            ArenaStat("PUBLIC SIGNAL s_t", fmt(publicSignal), palette.textPrimary, Modifier.weight(1f))
-            ArenaStat("YOUR BID / ASK", "${fmt(myBid)} / ${fmt(myAsk)}", palette.signalCyan, Modifier.weight(1.3f))
-            ArenaStat(
-                "INVENTORY q_t",
-                "$inventory lots",
-                if (kotlin.math.abs(inventory) <= 3) palette.bidEmerald else palette.amber,
-                Modifier.weight(1f)
-            )
-            ArenaStat(
-                "MARK-TO-TRUE PnL",
-                String.format(Locale.US, "%+.2f", markToMarketPnl),
-                if (markToMarketPnl >= 0.0) palette.bidEmerald else palette.askCrimson,
-                Modifier.weight(1f)
-            )
+        if (isExpandedTablet) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                ArenaStat("PUBLIC SIGNAL s_t", fmt(publicSignal), palette.textPrimary, Modifier.weight(1f))
+                ArenaStat("YOUR BID / ASK", "${fmt(myBid)} / ${fmt(myAsk)}", palette.signalCyan, Modifier.weight(1.3f))
+                ArenaStat(
+                    "INVENTORY q_t",
+                    "$inventory lots",
+                    if (kotlin.math.abs(inventory) <= 3) palette.bidEmerald else palette.amber,
+                    Modifier.weight(1f)
+                )
+                ArenaStat(
+                    "MARK-TO-TRUE PnL",
+                    String.format(Locale.US, "%+.2f", markToMarketPnl),
+                    if (markToMarketPnl >= 0.0) palette.bidEmerald else palette.askCrimson,
+                    Modifier.weight(1f)
+                )
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                ArenaStat("PUBLIC SIGNAL s_t", fmt(publicSignal), palette.textPrimary, Modifier.weight(1f))
+                ArenaStat("YOUR BID / ASK", "${fmt(myBid)} / ${fmt(myAsk)}", palette.signalCyan, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                ArenaStat(
+                    "INVENTORY q_t",
+                    "$inventory lots",
+                    if (kotlin.math.abs(inventory) <= 3) palette.bidEmerald else palette.amber,
+                    Modifier.weight(1f)
+                )
+                ArenaStat(
+                    "MARK-TO-TRUE PnL",
+                    String.format(Locale.US, "%+.2f", markToMarketPnl),
+                    if (markToMarketPnl >= 0.0) palette.bidEmerald else palette.askCrimson,
+                    Modifier.weight(1f)
+                )
+            }
         }
 
         Surface(
@@ -266,44 +379,69 @@ private fun MarketMakingDeskSim() {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "AVELLANEDA-STOIKOV RESERVATION BENCHMARK: ${fmt(avellanedaReservation)} (Skew = ${fmt(avellanedaReservation - publicSignal)})",
-                        style = ApexTabularMono.copy(fontSize = 11.5.sp, color = palette.violet)
+                        "AVELLANEDA-STOIKOV RESERVATION: ${fmt(avellanedaReservation)} (Skew = ${fmt(avellanedaReservation - publicSignal)})",
+                        style = ApexTabularMono.copy(fontSize = 11.5.sp, color = palette.violet),
+                        modifier = Modifier.weight(1f)
                     )
-                    OutlinedButton(
+                    Tactile3DButton(
+                        text = "Auto-Skew",
+                        accent = palette.violet,
+                        style = Tactile3DButtonStyle.SECONDARY,
                         onClick = {
                             quoteSkew = (avellanedaReservation - publicSignal).toFloat().coerceIn(-0.15f, 0.15f)
                         }
-                    ) {
-                        Text("Auto-Skew Inventory", fontSize = 11.sp, color = palette.violet)
-                    }
+                    )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.weight(1f)) {
+                if (isExpandedTablet) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Quoted Half-Spread h = $${String.format(Locale.US, "%.3f", halfSpread)}", style = ApexTabularMono.copy(fontSize = 11.5.sp))
+                            Slider(value = halfSpread, onValueChange = { halfSpread = it }, valueRange = 0.01f..0.22f)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Quote Skew Offset = ${String.format(Locale.US, "%+.3f", quoteSkew)}", style = ApexTabularMono.copy(fontSize = 11.5.sp))
+                            Slider(value = quoteSkew, onValueChange = { quoteSkew = it }, valueRange = -0.15f..0.15f)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Informed Toxic Flow = ${(toxicRatio * 100).toInt()}%", style = ApexTabularMono.copy(fontSize = 11.5.sp, color = palette.askCrimson))
+                            Slider(value = toxicRatio, onValueChange = { toxicRatio = it }, valueRange = 0.05f..0.65f)
+                        }
+                    }
+                } else {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Text("Quoted Half-Spread h = $${String.format(Locale.US, "%.3f", halfSpread)}", style = ApexTabularMono.copy(fontSize = 11.5.sp))
                         Slider(value = halfSpread, onValueChange = { halfSpread = it }, valueRange = 0.01f..0.22f)
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
                         Text("Quote Skew Offset = ${String.format(Locale.US, "%+.3f", quoteSkew)}", style = ApexTabularMono.copy(fontSize = 11.5.sp))
                         Slider(value = quoteSkew, onValueChange = { quoteSkew = it }, valueRange = -0.15f..0.15f)
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
                         Text("Informed Toxic Flow = ${(toxicRatio * 100).toInt()}%", style = ApexTabularMono.copy(fontSize = 11.5.sp, color = palette.askCrimson))
                         Slider(value = toxicRatio, onValueChange = { toxicRatio = it }, valueRange = 0.05f..0.65f)
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Tactile3DButton(
+                        text = "1 Arrival",
+                        icon = Lucide.Play,
+                        accent = palette.bidEmerald,
+                        style = Tactile3DButtonStyle.PRIMARY,
                         onClick = { stepOrderFlow(1) },
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.bidEmerald, contentColor = palette.obsidian)
-                    ) { Text("Quote 1 Order Arrival", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                        modifier = Modifier.weight(1f)
+                    )
 
-                    OutlinedButton(onClick = { stepOrderFlow(10) }) {
-                        Text("Run 10 Arrivals Burst", fontSize = 12.sp, color = palette.signalCyan)
-                    }
+                    Tactile3DButton(
+                        text = "10 Burst",
+                        accent = palette.signalCyan,
+                        style = Tactile3DButtonStyle.SECONDARY,
+                        onClick = { stepOrderFlow(10) },
+                        modifier = Modifier.weight(1f)
+                    )
 
-                    OutlinedButton(
+                    Tactile3DButton(
+                        text = "Reset",
+                        icon = Lucide.RefreshCw,
+                        accent = palette.amber,
+                        style = Tactile3DButtonStyle.SECONDARY,
                         onClick = {
                             inventory = 0
                             cash = 0.0
@@ -312,7 +450,7 @@ private fun MarketMakingDeskSim() {
                             hiddenTrueValue = 100.00
                             eventLog = listOf("Reset desk PnL & flat inventory.")
                         }
-                    ) { Text("Flatten & Reset", fontSize = 12.sp, color = palette.textSecondary) }
+                    )
                 }
 
                 Column(
@@ -369,14 +507,15 @@ private fun BayesianAndEvDrillDeck() {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ApexBadge("${drill.category} • DRILL ${drillIdx + 1}/${CURATED_ARENA_DRILLS.size}", palette.amber)
-                    OutlinedButton(
+                    Tactile3DButton(
+                        text = "Next Problem",
+                        accent = palette.signalCyan,
+                        style = Tactile3DButtonStyle.SECONDARY,
                         onClick = {
                             drillIdx = (drillIdx + 1) % CURATED_ARENA_DRILLS.size
                             chosenOpt = null
                         }
-                    ) {
-                        Text("Next Interview Problem →", fontSize = 11.5.sp, color = palette.signalCyan)
-                    }
+                    )
                 }
 
                 Text(drill.title, style = MaterialTheme.typography.titleMedium)
@@ -443,14 +582,18 @@ private fun BayesianAndEvDrillDeck() {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ApexBadge("INFINITE PROCEDURAL BAYES GENERATOR", palette.violet)
-                    OutlinedButton(
+                    Tactile3DButton(
+                        text = "Randomize Draw",
+                        icon = Lucide.RefreshCw,
+                        accent = palette.violet,
+                        style = Tactile3DButtonStyle.SECONDARY,
                         onClick = {
                             val r = Random(System.currentTimeMillis())
                             procHeads = r.nextInt(1, 7)
                             procTails = r.nextInt(0, 5)
                             showProcAnswer = false
                         }
-                    ) { Text("Randomize Draw", fontSize = 11.5.sp, color = palette.violet) }
+                    )
                 }
 
                 Text(
@@ -458,12 +601,12 @@ private fun BayesianAndEvDrillDeck() {
                     style = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary)
                 )
 
-                Button(
-                    onClick = { showProcAnswer = !showProcAnswer },
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.violet, contentColor = palette.obsidian)
-                ) {
-                    Text(if (showProcAnswer) "Hide Solution" else "Reveal Exact Posterior & Fair Price", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                }
+                Tactile3DButton(
+                    text = if (showProcAnswer) "Hide Solution" else "Reveal Exact Posterior & Fair Price",
+                    accent = palette.violet,
+                    style = Tactile3DButtonStyle.PRIMARY,
+                    onClick = { showProcAnswer = !showProcAnswer }
+                )
 
                 if (showProcAnswer) {
                     Text(

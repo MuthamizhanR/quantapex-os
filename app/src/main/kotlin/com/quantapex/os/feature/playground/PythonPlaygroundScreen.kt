@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -12,24 +11,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -49,13 +36,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.widget.Toast
+import androidx.compose.runtime.collectAsState
+import com.composables.icons.lucide.Binary
+import com.composables.icons.lucide.Cpu
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Play
+import com.composables.icons.lucide.Plus
+import com.composables.icons.lucide.Save
+import com.composables.icons.lucide.ScanSearch
+import com.composables.icons.lucide.Trash2
+import com.quantapex.os.core.database.QuantApexDao
+import com.quantapex.os.core.database.SavedPythonScriptEntity
 import com.quantapex.os.core.designsystem.ApexBadge
+import com.quantapex.os.core.designsystem.ApexSegmentedTabs
 import com.quantapex.os.core.designsystem.ApexTabularMono
 import com.quantapex.os.core.designsystem.ApexThinkingOrbs
 import com.quantapex.os.core.designsystem.LocalStudioColors
+import com.quantapex.os.core.designsystem.Tactile3DButton
+import com.quantapex.os.core.designsystem.Tactile3DButtonStyle
+import com.quantapex.os.core.designsystem.Tactile3DChip
+import com.quantapex.os.core.designsystem.Tactile3DIconButton
 import com.quantapex.os.core.memory.HeavySubsystem
 import com.quantapex.os.core.memory.HeavySubsystemCoordinator
 import kotlinx.coroutines.launch
@@ -63,6 +69,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun PythonPlaygroundScreen(
     isExpandedTablet: Boolean,
+    dao: QuantApexDao,
     injectedLabTitle: String?,
     injectedLabCode: String?,
     requestedPresetKey: String?,
@@ -73,18 +80,21 @@ fun PythonPlaygroundScreen(
     val palette = LocalStudioColors.current
     val scope = rememberCoroutineScope()
 
-    var activeLabTitle by rememberSaveable { mutableStateOf("CPython 3.12 Heap vs NumPy Contiguous Arena") }
+    val savedScripts by dao.observeSavedPythonScripts().collectAsState(initial = emptyList())
+    var activeScriptId by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeLabTitle by rememberSaveable { mutableStateOf("Heap & NumPy") }
     var codeText by rememberSaveable { mutableStateOf("") }
     var execResult by remember { mutableStateOf<PythonExecResult?>(null) }
     var isRunning by remember { mutableStateOf(false) }
     var outputTab by rememberSaveable { mutableIntStateOf(0) }
+    var mobilePaneMode by rememberSaveable { mutableIntStateOf(0) }
 
     val presets = remember {
         listOf(
-            "cpython_mem" to "Lab 1: CPython Heap vs NumPy",
-            "micrograd" to "Lab 2: Micrograd Autograd",
-            "lob_matching" to "Lab 3: Integer-Tick LOB",
-            "kelly_statarb" to "Lab 4: Kelly & Deflated Sharpe"
+            "cpython_mem" to "Heap & NumPy",
+            "micrograd" to "Micrograd",
+            "lob_matching" to "Order Book",
+            "kelly_statarb" to "Kelly & DSR"
         )
     }
 
@@ -98,12 +108,16 @@ fun PythonPlaygroundScreen(
 
     LaunchedEffect(injectedLabCode, requestedPresetKey) {
         if (!injectedLabCode.isNullOrBlank()) {
-            activeLabTitle = injectedLabTitle ?: "Injected Lecture Build Lab"
+            activeScriptId = null
+            activeLabTitle = injectedLabTitle ?: "Injected Lecture Lab"
             codeText = injectedLabCode
+            mobilePaneMode = 0
             onConsumedInjectedLab()
         } else if (!requestedPresetKey.isNullOrBlank()) {
-            activeLabTitle = presets.firstOrNull { it.first == requestedPresetKey }?.second ?: "Bare-Metal Lab"
+            activeScriptId = null
+            activeLabTitle = presets.firstOrNull { it.first == requestedPresetKey }?.second ?: "Python Lab"
             codeText = ChaquopyBridge.loadPresetLab(context, requestedPresetKey)
+            mobilePaneMode = 0
             onConsumedInjectedLab()
         }
     }
@@ -122,9 +136,55 @@ fun PythonPlaygroundScreen(
         if (isRunning) return
         isRunning = true
         outputTab = targetTab
+        if (!isExpandedTablet && mobilePaneMode == 0) {
+            mobilePaneMode = 1
+        }
         scope.launch {
             execResult = ChaquopyBridge.executePython(context, codeText, mode)
             isRunning = false
+        }
+    }
+
+    fun saveCurrentScript() {
+        val cleanTitle = activeLabTitle.trim().ifBlank { "Custom Quant Script" }
+        val id = activeScriptId ?: "script_${cleanTitle.lowercase().replace(Regex("[^a-z0-9]+"), "_")}_${System.currentTimeMillis() % 10000}"
+        activeScriptId = id
+        activeLabTitle = cleanTitle
+        scope.launch {
+            dao.upsertSavedPythonScript(
+                SavedPythonScriptEntity(
+                    scriptId = id,
+                    title = cleanTitle,
+                    code = codeText,
+                    updatedEpochMs = System.currentTimeMillis()
+                )
+            )
+            Toast.makeText(context, "Saved script: $cleanTitle", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun createNewScript() {
+        val num = savedScripts.size + 1
+        activeScriptId = "custom_script_${System.currentTimeMillis()}"
+        activeLabTitle = "Custom Quant Script #$num"
+        codeText = """# Custom Quant Research Script #$num
+import numpy as np
+
+prices = np.array([100.0, 101.25, 100.80, 102.40, 103.10], dtype=np.float64)
+returns = np.diff(prices) / prices[:-1]
+sharpe = (np.mean(returns) / (np.std(returns) + 1e-9)) * np.sqrt(252.0)
+print(f"Annualized Sharpe: {sharpe:.3f}")
+"""
+    }
+
+    fun deleteActiveSavedScript() {
+        val id = activeScriptId ?: return
+        scope.launch {
+            dao.deleteSavedPythonScript(id)
+            activeScriptId = null
+            activeLabTitle = "Heap & NumPy"
+            codeText = ChaquopyBridge.loadPresetLab(context, "cpython_mem")
+            Toast.makeText(context, "Deleted saved script", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -133,58 +193,75 @@ fun PythonPlaygroundScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = if (isExpandedTablet) 18.dp else 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        // Preset + Saved Scripts Selector Row + Audit in X-Ray Key
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "BARE-METAL PYTHON 3.12 PLAYGROUND",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+            LazyRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(presets) { (key, title) ->
+                    Tactile3DChip(
+                        label = title,
+                        selected = activeScriptId == null && activeLabTitle == title,
+                        onClick = {
+                            scope.launch {
+                                activeScriptId = null
+                                activeLabTitle = title
+                                codeText = ChaquopyBridge.loadPresetLab(context, key)
+                            }
+                        },
+                        accent = palette.bidEmerald
                     )
-                    ApexBadge(text = "ARM64 NATIVE JNI + NUMPY", accent = palette.bidEmerald)
                 }
-                Text(
-                    text = activeLabTitle,
-                    style = MaterialTheme.typography.bodySmall.copy(color = palette.signalCyan)
-                )
+                items(savedScripts, key = { it.scriptId }) { saved ->
+                    Tactile3DChip(
+                        label = "★ ${saved.title}",
+                        selected = activeScriptId == saved.scriptId,
+                        onClick = {
+                            activeScriptId = saved.scriptId
+                            activeLabTitle = saved.title
+                            codeText = saved.code
+                        },
+                        accent = palette.signalCyan
+                    )
+                }
             }
 
-            OutlinedButton(onClick = { onSendToXRay(codeText) }) {
-                Text("Audit in Code X-Ray →", style = ApexTabularMono.copy(fontSize = 11.5.sp, color = palette.amber))
-            }
+            Tactile3DButton(
+                text = "New",
+                icon = Lucide.Plus,
+                onClick = { createNewScript() },
+                accent = palette.signalCyan,
+                style = Tactile3DButtonStyle.SECONDARY
+            )
+
+            Tactile3DButton(
+                text = "X-Ray",
+                icon = Lucide.ScanSearch,
+                onClick = { onSendToXRay(codeText) },
+                accent = palette.amber,
+                style = Tactile3DButtonStyle.SECONDARY
+            )
         }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        // Preset Lab Loader Bar
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(presets) { (key, title) ->
-                FilterChip(
-                    selected = activeLabTitle == title,
-                    onClick = {
-                        scope.launch {
-                            activeLabTitle = title
-                            codeText = ChaquopyBridge.loadPresetLab(context, key)
-                        }
-                    },
-                    label = { Text(title, fontSize = 11.5.sp) }
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
 
         if (isExpandedTablet) {
             Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 EditorPane(
+                    scriptTitle = activeLabTitle,
+                    onTitleChange = { activeLabTitle = it },
+                    isSavedScript = activeScriptId != null,
+                    onSaveScript = { saveCurrentScript() },
+                    onDeleteScript = { deleteActiveSavedScript() },
                     codeText = codeText,
                     onCodeChange = { codeText = it },
                     quickSymbols = quickSymbols,
@@ -207,33 +284,124 @@ fun PythonPlaygroundScreen(
                 )
             }
         } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                EditorPane(
-                    codeText = codeText,
-                    onCodeChange = { codeText = it },
-                    quickSymbols = quickSymbols,
-                    isRunning = isRunning,
-                    onRun = { triggerRun("run", 0) },
-                    onDisassemble = { triggerRun("dis", 1) },
-                    onInspectMemory = { triggerRun("mem", 2) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(340.dp)
-                )
-                OutputConsolePane(
-                    result = execResult,
-                    isRunning = isRunning,
-                    selectedTab = outputTab,
-                    onSelectTab = { outputTab = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(340.dp)
-                )
+            ApexSegmentedTabs(
+                labels = listOf(
+                    "Editor",
+                    if (execResult != null) "Console (${execResult?.elapsed_ms?.toInt() ?: 0}ms)" else "Console",
+                    "Split"
+                ),
+                selectedIndex = mobilePaneMode,
+                onSelect = { mobilePaneMode = it },
+                accent = palette.signalCyan
+            )
+
+            when (mobilePaneMode) {
+                0 -> {
+                    EditorPane(
+                        scriptTitle = activeLabTitle,
+                        onTitleChange = { activeLabTitle = it },
+                        isSavedScript = activeScriptId != null,
+                        onSaveScript = { saveCurrentScript() },
+                        onDeleteScript = { deleteActiveSavedScript() },
+                        codeText = codeText,
+                        onCodeChange = { codeText = it },
+                        quickSymbols = quickSymbols,
+                        isRunning = isRunning,
+                        onRun = { triggerRun("run", 0) },
+                        onDisassemble = { triggerRun("dis", 1) },
+                        onInspectMemory = { triggerRun("mem", 2) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    )
+                }
+                1 -> {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // Structured 3-Key 3D Execution Bar above Console
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Tactile3DButton(
+                                text = if (isRunning) "Running" else "Run",
+                                icon = Lucide.Play,
+                                onClick = { triggerRun("run", 0) },
+                                enabled = !isRunning,
+                                accent = palette.bidEmerald,
+                                style = Tactile3DButtonStyle.PRIMARY,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Tactile3DButton(
+                                text = "Bytecode",
+                                icon = Lucide.Binary,
+                                onClick = { triggerRun("dis", 1) },
+                                enabled = !isRunning,
+                                accent = palette.signalCyan,
+                                style = Tactile3DButtonStyle.SECONDARY,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Tactile3DButton(
+                                text = "Heap",
+                                icon = Lucide.Cpu,
+                                onClick = { triggerRun("mem", 2) },
+                                enabled = !isRunning,
+                                accent = palette.violet,
+                                style = Tactile3DButtonStyle.SECONDARY,
+                                modifier = Modifier.weight(0.9f)
+                            )
+                        }
+
+                        OutputConsolePane(
+                            result = execResult,
+                            isRunning = isRunning,
+                            selectedTab = outputTab,
+                            onSelectTab = { outputTab = it },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        )
+                    }
+                }
+                else -> {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        EditorPane(
+                            scriptTitle = activeLabTitle,
+                            onTitleChange = { activeLabTitle = it },
+                            isSavedScript = activeScriptId != null,
+                            onSaveScript = { saveCurrentScript() },
+                            onDeleteScript = { deleteActiveSavedScript() },
+                            codeText = codeText,
+                            onCodeChange = { codeText = it },
+                            quickSymbols = quickSymbols,
+                            isRunning = isRunning,
+                            onRun = { triggerRun("run", 0) },
+                            onDisassemble = { triggerRun("dis", 1) },
+                            onInspectMemory = { triggerRun("mem", 2) },
+                            modifier = Modifier
+                                .weight(0.52f)
+                                .fillMaxWidth()
+                        )
+                        OutputConsolePane(
+                            result = execResult,
+                            isRunning = isRunning,
+                            selectedTab = outputTab,
+                            onSelectTab = { outputTab = it },
+                            modifier = Modifier
+                                .weight(0.48f)
+                                .fillMaxWidth()
+                        )
+                    }
+                }
             }
         }
     }
@@ -241,6 +409,11 @@ fun PythonPlaygroundScreen(
 
 @Composable
 private fun EditorPane(
+    scriptTitle: String,
+    onTitleChange: (String) -> Unit,
+    isSavedScript: Boolean,
+    onSaveScript: () -> Unit,
+    onDeleteScript: () -> Unit,
     codeText: String,
     onCodeChange: (String) -> Unit,
     quickSymbols: List<String>,
@@ -257,68 +430,101 @@ private fun EditorPane(
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, palette.border)
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Script Title Editor + Save/Delete Script Controls
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Button(
-                    onClick = onRun,
-                    enabled = !isRunning,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = palette.bidEmerald,
-                        contentColor = palette.obsidian
+                OutlinedTextField(
+                    value = scriptTitle,
+                    onValueChange = onTitleChange,
+                    singleLine = true,
+                    textStyle = ApexTabularMono.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = palette.codeBackground,
+                        unfocusedContainerColor = palette.codeBackground,
+                        focusedBorderColor = palette.signalCyan,
+                        unfocusedBorderColor = palette.border
                     ),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (isRunning) "Running..." else "Run CPython", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-
-                OutlinedButton(
-                    onClick = onDisassemble,
-                    enabled = !isRunning,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(15.dp), tint = palette.signalCyan)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("dis Bytecode", fontSize = 11.5.sp, color = palette.signalCyan)
-                }
-
-                OutlinedButton(
-                    onClick = onInspectMemory,
-                    enabled = !isRunning,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Icon(Icons.Default.Memory, contentDescription = null, modifier = Modifier.size(15.dp), tint = palette.violet)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Heap Map", fontSize = 11.5.sp, color = palette.violet)
-                }
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(quickSymbols) { sym ->
-                    AssistChip(
-                        onClick = { onCodeChange(codeText + sym) },
-                        label = {
-                            Text(
-                                text = if (sym == "    ") "TAB" else sym,
-                                style = ApexTabularMono.copy(fontSize = 11.sp)
-                            )
-                        }
+                    modifier = Modifier.weight(1f)
+                )
+                Tactile3DButton(
+                    text = "Save",
+                    icon = Lucide.Save,
+                    onClick = onSaveScript,
+                    accent = palette.bidEmerald,
+                    style = Tactile3DButtonStyle.SECONDARY,
+                    modifier = Modifier.testTag("python_save_script_button")
+                )
+                if (isSavedScript) {
+                    Tactile3DIconButton(
+                        icon = Lucide.Trash2,
+                        contentDescription = "Delete saved script",
+                        onClick = onDeleteScript,
+                        accent = palette.askCrimson,
+                        size = 38.dp
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            // Structured 3-Key Machined Execution Deck
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Tactile3DButton(
+                    text = if (isRunning) "Running..." else "Run",
+                    icon = Lucide.Play,
+                    onClick = onRun,
+                    enabled = !isRunning,
+                    accent = palette.bidEmerald,
+                    style = Tactile3DButtonStyle.PRIMARY,
+                    modifier = Modifier
+                        .weight(1.1f)
+                        .testTag("run_cpython_button")
+                )
+
+                Tactile3DButton(
+                    text = "Bytecode",
+                    icon = Lucide.Binary,
+                    onClick = onDisassemble,
+                    enabled = !isRunning,
+                    accent = palette.signalCyan,
+                    style = Tactile3DButtonStyle.SECONDARY,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Tactile3DButton(
+                    text = "Heap",
+                    icon = Lucide.Cpu,
+                    onClick = onInspectMemory,
+                    enabled = !isRunning,
+                    accent = palette.violet,
+                    style = Tactile3DButtonStyle.SECONDARY,
+                    modifier = Modifier.weight(0.9f)
+                )
+            }
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(quickSymbols) { sym ->
+                    Tactile3DChip(
+                        label = if (sym == "    ") "TAB" else sym,
+                        selected = false,
+                        onClick = { onCodeChange(codeText + sym) },
+                        accent = palette.signalCyan
+                    )
+                }
+            }
 
             OutlinedTextField(
                 value = codeText,
                 onValueChange = onCodeChange,
-                textStyle = ApexTabularMono.copy(fontSize = 12.5.sp),
+                textStyle = ApexTabularMono.copy(fontSize = 12.5.sp, color = palette.inkWhite),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = palette.codeBackground,
                     unfocusedContainerColor = palette.codeBackground,
@@ -345,7 +551,7 @@ private fun OutputConsolePane(
     Surface(
         modifier = modifier,
         color = palette.surface,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(8.dp),
         border = BorderStroke(1.dp, palette.border)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -363,6 +569,7 @@ private fun OutputConsolePane(
                                 title,
                                 style = ApexTabularMono.copy(
                                     fontSize = 11.sp,
+                                    fontWeight = if (selectedTab == idx) FontWeight.Bold else FontWeight.Medium,
                                     color = if (selectedTab == idx) palette.signalCyan else palette.textMuted
                                 )
                             )
@@ -409,7 +616,7 @@ private fun OutputConsolePane(
                     )
                     selectedTab == 0 -> {
                         if (result.stdout.isNotBlank()) {
-                            Text(result.stdout, style = ApexTabularMono.copy(fontSize = 12.sp, color = palette.textPrimary))
+                            Text(result.stdout, style = ApexTabularMono.copy(fontSize = 12.sp, color = palette.inkWhite))
                         }
                         if (result.stderr.isNotBlank()) {
                             Spacer(modifier = Modifier.height(6.dp))

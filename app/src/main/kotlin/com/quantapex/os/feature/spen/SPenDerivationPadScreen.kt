@@ -13,10 +13,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,21 +25,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Undo
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -68,16 +57,28 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.composables.icons.lucide.Download
+import com.composables.icons.lucide.Eraser
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Save
+import com.composables.icons.lucide.Trash2
+import com.composables.icons.lucide.Undo2
+import com.composables.icons.lucide.X
 import com.quantapex.os.core.database.QuantApexDao
 import com.quantapex.os.core.database.SPenNoteMetaEntity
 import com.quantapex.os.core.designsystem.ApexBadge
 import com.quantapex.os.core.designsystem.ApexTabularMono
 import com.quantapex.os.core.designsystem.LocalStudioColors
+import com.quantapex.os.core.designsystem.Tactile3DButton
+import com.quantapex.os.core.designsystem.Tactile3DButtonStyle
+import com.quantapex.os.core.designsystem.Tactile3DChip
+import com.quantapex.os.core.designsystem.Tactile3DIconButton
 import com.quantapex.os.core.memory.HeavySubsystem
 import com.quantapex.os.core.memory.HeavySubsystemCoordinator
 import kotlinx.coroutines.Dispatchers
@@ -169,6 +170,8 @@ fun SPenDerivationPadScreen(
     val completedStrokes = remember(noteId) { mutableStateListOf<InkStroke>() }
     val activeStrokePoints = remember { mutableStateListOf<InkSample>() }
 
+    var editableTitle by rememberSaveable(noteTitle) { mutableStateOf(noteTitle) }
+    var isRenamingSheet by rememberSaveable { mutableStateOf(false) }
     var selectedSwatchIdx by rememberSaveable { mutableIntStateOf(0) }
     var basePenWidth by rememberSaveable { mutableFloatStateOf(3.4f) }
     var gridModeIdx by rememberSaveable { mutableIntStateOf(0) }
@@ -189,6 +192,7 @@ fun SPenDerivationPadScreen(
                     withContext(Dispatchers.Main) {
                         completedStrokes.clear()
                         completedStrokes.addAll(decoded.strokes)
+                        if (decoded.title.isNotBlank()) editableTitle = decoded.title
                         gridModeIdx = decoded.gridMode.coerceIn(0, GridBackdrop.entries.lastIndex)
                     }
                 }
@@ -197,9 +201,10 @@ fun SPenDerivationPadScreen(
     }
 
     fun persistNotebookAsync(showToast: Boolean = false) {
+        val cleanTitle = editableTitle.trim().ifBlank { noteTitle }
         val snapshot = InkNotebookFile(
             noteId = safeNoteId,
-            title = noteTitle,
+            title = cleanTitle,
             gridMode = gridModeIdx,
             strokes = completedStrokes.toList()
         )
@@ -210,7 +215,7 @@ fun SPenDerivationPadScreen(
                 dao.upsertSPenNote(
                     SPenNoteMetaEntity(
                         noteId = safeNoteId,
-                        title = noteTitle,
+                        title = cleanTitle,
                         linkedContextId = safeNoteId,
                         filePath = file.absolutePath,
                         updatedEpochMs = System.currentTimeMillis()
@@ -219,7 +224,7 @@ fun SPenDerivationPadScreen(
             }
             if (showToast) {
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "Saved S-Pen proof ($safeNoteId)", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Saved S-Pen proof ($cleanTitle)", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -250,56 +255,97 @@ fun SPenDerivationPadScreen(
         modifier = Modifier.fillMaxSize()
     ) {
         Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-            // Top S-Pen Toolbar
+            // Top S-Pen Hardware Keybar
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "S-PEN DERIVATION PAD: $noteTitle",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(end = 12.dp)
+                ) {
+                    if (isRenamingSheet) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = editableTitle,
+                            onValueChange = { editableTitle = it },
+                            singleLine = true,
+                            textStyle = ApexTabularMono.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary),
+                            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = palette.codeBackground,
+                                unfocusedContainerColor = palette.codeBackground,
+                                focusedBorderColor = palette.amber,
+                                unfocusedBorderColor = palette.border
+                            ),
+                            modifier = Modifier.width(220.dp)
                         )
-                        ApexBadge(text = liveToolTelemetry, accent = palette.violet)
+                        Tactile3DChip(
+                            label = "Done",
+                            selected = true,
+                            onClick = {
+                                isRenamingSheet = false
+                                persistNotebookAsync(showToast = true)
+                            },
+                            accent = palette.bidEmerald
+                        )
+                    } else {
+                        Text(
+                            text = editableTitle,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            modifier = Modifier.clickable { isRenamingSheet = true }
+                        )
+                        Tactile3DChip(
+                            label = "Rename",
+                            selected = false,
+                            onClick = { isRenamingSheet = true },
+                            accent = palette.amber
+                        )
                     }
+                    ApexBadge(text = liveToolTelemetry, accent = palette.violet)
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Tactile3DIconButton(
+                        icon = Lucide.Undo2,
+                        contentDescription = "Undo stroke",
                         onClick = {
                             if (completedStrokes.isNotEmpty()) completedStrokes.removeAt(completedStrokes.lastIndex)
                         },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Icon(Icons.Default.Undo, contentDescription = "Undo", modifier = Modifier.size(15.dp), tint = palette.signalCyan)
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text("Undo", fontSize = 11.sp, color = palette.signalCyan)
-                    }
+                        accent = palette.signalCyan,
+                        size = 40.dp,
+                        depth = 3.dp,
+                        modifier = Modifier.testTag("spen_undo_button")
+                    )
 
-                    OutlinedButton(
+                    Tactile3DIconButton(
+                        icon = Lucide.Trash2,
+                        contentDescription = "Clear canvas",
                         onClick = {
                             completedStrokes.clear()
                             activeStrokePoints.clear()
                         },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Icon(Icons.Default.DeleteSweep, contentDescription = "Clear", modifier = Modifier.size(15.dp), tint = palette.askCrimson)
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text("Clear", fontSize = 11.sp, color = palette.askCrimson)
-                    }
+                        accent = palette.askCrimson,
+                        size = 40.dp,
+                        depth = 3.dp,
+                        modifier = Modifier.testTag("spen_clear_button")
+                    )
 
-                    OutlinedButton(
+                    Tactile3DIconButton(
+                        icon = Lucide.Save,
+                        contentDescription = "Save notebook",
                         onClick = { persistNotebookAsync(showToast = true) },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Icon(Icons.Default.Save, contentDescription = "Save", modifier = Modifier.size(15.dp), tint = palette.bidEmerald)
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text("Save", fontSize = 11.sp, color = palette.bidEmerald)
-                    }
+                        accent = palette.bidEmerald,
+                        size = 40.dp,
+                        depth = 3.dp,
+                        modifier = Modifier.testTag("spen_save_button")
+                    )
 
-                    Button(
+                    Tactile3DButton(
+                        text = "PNG",
+                        icon = Lucide.Download,
                         onClick = {
                             scope.launch {
                                 exportInkBitmapToPng(
@@ -311,28 +357,34 @@ fun SPenDerivationPadScreen(
                                 )
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.signalCyan, contentColor = palette.obsidian),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Icon(Icons.Default.Download, contentDescription = "Export PNG", modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text("PNG", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
+                        accent = palette.signalCyan,
+                        style = Tactile3DButtonStyle.PRIMARY,
+                        depth = 3.dp,
+                        modifier = Modifier.testTag("spen_export_png_button")
+                    )
 
                     if (onCloseModal != null) {
-                        IconButton(onClick = onCloseModal) {
-                            Icon(Icons.Default.Close, contentDescription = "Close", tint = palette.textPrimary)
-                        }
+                        Tactile3DIconButton(
+                            icon = Lucide.X,
+                            contentDescription = "Close scratchpad",
+                            onClick = onCloseModal,
+                            accent = palette.textSecondary,
+                            size = 40.dp,
+                            depth = 3.dp,
+                            modifier = Modifier.testTag("spen_close_button")
+                        )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             // Swatches + Eraser + Grid + Stylus-Only Palm Rejection Bar
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -355,17 +407,20 @@ fun SPenDerivationPadScreen(
                         )
                     }
 
-                    FilterChip(
+                    Tactile3DChip(
+                        label = "Eraser",
+                        icon = Lucide.Eraser,
                         selected = manualEraserMode,
                         onClick = { manualEraserMode = !manualEraserMode },
-                        label = { Text("Eraser", fontSize = 11.sp) }
+                        accent = palette.askCrimson
                     )
 
                     GridBackdrop.entries.forEachIndexed { idx, mode ->
-                        FilterChip(
+                        Tactile3DChip(
+                            label = mode.label,
                             selected = gridModeIdx == idx,
                             onClick = { gridModeIdx = idx },
-                            label = { Text(mode.label, fontSize = 11.sp) }
+                            accent = palette.signalCyan
                         )
                     }
                 }
